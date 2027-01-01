@@ -1,7 +1,7 @@
 {
   "type": "micro",
   "wake_word": "Hey Home",
-  "author": "Home Assistant Voice Satellite",
+  "author": "Voice Satellite for Android",
   "website": "https://github.com/AndriesMuylaert/ha-personal-assistant",
   "model": "hey_home.tflite",
   "trained_languages": ["en"],

@@ -1,4 +1,4 @@
-"""Constants for the Home Assistant Voice Satellite integration."""
+"""Constants for the Voice Satellite for Android integration."""
 
 DOMAIN = "sm08p_assistant"
 CONF_TABLETS = "tablets"

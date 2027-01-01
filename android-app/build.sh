@@ -26,6 +26,6 @@ dalvik-exchange --dex --min-sdk-version=26 --output="$OUT/classes.dex" "$OUT/cla
 (cd "$OUT" && aapt add app.apk classes.dex > /dev/null)
 zipalign -f 4 "$OUT/app.apk" "$OUT/aligned.apk"
 apksigner sign --ks signing.p12 --ks-type PKCS12 --ks-key-alias assistant --ks-pass pass:sm08p-assistant \
-    --out ../HA-Voice-Satellite.apk "$OUT/aligned.apk"
-rm -f ../HA-Voice-Satellite.apk.idsig
-echo "Built HA-Voice-Satellite.apk $VERSION"
+    --out ../Voice-Satellite-for-Android.apk "$OUT/aligned.apk"
+rm -f ../Voice-Satellite-for-Android.apk.idsig
+echo "Built Voice-Satellite-for-Android.apk $VERSION"

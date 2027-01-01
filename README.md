@@ -3,7 +3,7 @@
   <img alt="Voice Satellite" src="custom_components/sm08p_assistant/brand/logo.png" width="300">
 </picture>
 
-# Home Assistant Voice Satellite
+# Voice Satellite for Android
 
 [![Open your Home Assistant instance and add this repository to HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=AndriesMuylaert&repository=ha-personal-assistant&category=integration)
 
@@ -19,6 +19,14 @@ Turns a YC-SM08P Android wall tablet into a voice satellite for your own Home As
 
 ![A Home Assistant dashboard with coloured light along the edges of the screen, a glowing orb and the word Listening](docs/listening.png)
 
+## Requirements
+
+| | |
+|---|---|
+| **Android** | **8.0 (Oreo) or newer**, with a microphone and a speaker |
+| **Tablet** | Made for the YC-SM08P. Other Android tablets should work too, but have not been tested. Home Assistant then still shows them as a YC-SM08P. |
+| **Home Assistant** | 2026.2 or newer, with a voice assistant that can hear and speak |
+
 ## Quick start
 
 | Step | |
@@ -27,7 +35,7 @@ Turns a YC-SM08P Android wall tablet into a voice satellite for your own Home As
 | 2. Download the integration with HACS, and restart Home Assistant | [![Open this repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=AndriesMuylaert&repository=ha-personal-assistant&category=integration) |
 | 3. Add the integration | [![Add the integration to Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=sm08p_assistant) |
 | 4. Optional: add the MCP server, to get buttons for your devices in the assistant | [![Add the MCP server](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=mcp_server) |
-| 5. Install the app on the tablet | [Download the APK](https://github.com/AndriesMuylaert/ha-personal-assistant/raw/main/HA-Voice-Satellite.apk) |
+| 5. Install the app on the tablet | [Download the APK](https://github.com/AndriesMuylaert/ha-personal-assistant/raw/main/Voice-Satellite-for-Android.apk) |
 
 The steps are explained [below](#before-you-start-a-voice-assistant-in-home-assistant).
 
@@ -59,8 +67,8 @@ There are two parts:
 
 | Part | What it does |
 |---|---|
-| **Voice Satellite** app (`HA-Voice-Satellite.apk`) | The app on the tablet. It works on its own with the basics. |
-| **Home Assistant Voice Satellite** (`custom_components/sm08p_assistant`) | The integration, installable with HACS. It makes the tablet a real voice satellite: timers, announcements, an assistant for each wake word, and settings in Home Assistant. |
+| **Voice Satellite** app (`Voice-Satellite-for-Android.apk`) | The app on the tablet. It works on its own with the basics. |
+| **Voice Satellite for Android** (`custom_components/sm08p_assistant`) | The integration, installable with HACS. It makes the tablet a real voice satellite: timers, announcements, an assistant for each wake word, and settings in Home Assistant. |
 
 ## Before you start: a voice assistant in Home Assistant
 
@@ -76,9 +84,9 @@ With HACS:
 
 1. [![Open this repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=AndriesMuylaert&repository=ha-personal-assistant&category=integration)
    Or in HACS, open the three-dot menu, choose **Custom repositories**, and add `https://github.com/AndriesMuylaert/ha-personal-assistant` with type **Integration**.
-2. Download **Home Assistant Voice Satellite** and restart Home Assistant.
+2. Download **Voice Satellite for Android** and restart Home Assistant.
 3. [![Add the integration to Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=sm08p_assistant)
-   Or go to **Settings > Devices & services > Add integration** and search for **Home Assistant Voice Satellite**. There is nothing to fill in.
+   Or go to **Settings > Devices & services > Add integration** and search for **Voice Satellite for Android**. There is nothing to fill in.
 
 Without HACS: copy `custom_components/sm08p_assistant` into the `custom_components` folder next to your `configuration.yaml`, restart, and do step 3.
 
@@ -98,7 +106,9 @@ So skip this step if you only want to talk.
 
 ## 3. Install the app
 
-1. Copy [HA-Voice-Satellite.apk](HA-Voice-Satellite.apk) to the tablet and open it, or run `adb install HA-Voice-Satellite.apk`. Allow installing from this source if Android asks.
+The tablet needs Android 8.0 or newer. You find the version under **Settings > About tablet**.
+
+1. Copy [Voice-Satellite-for-Android.apk](Voice-Satellite-for-Android.apk) to the tablet and open it, or run `adb install Voice-Satellite-for-Android.apk`. Allow installing from this source if Android asks.
 2. Open **Voice Satellite** and allow these three. All are needed:
    - **Use the microphone**, to hear you.
    - **Show on top of other apps**, to bring the assistant to the foreground over your dashboard.

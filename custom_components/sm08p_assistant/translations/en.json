@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Home Assistant Voice Satellite",
+        "title": "Voice Satellite for Android",
         "description": "There is nothing to fill in. After this, open the Voice Satellite app on the tablet and log in to Home Assistant. The tablet then appears here by itself."
       }
     },
