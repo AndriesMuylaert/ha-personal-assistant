@@ -5,15 +5,19 @@
 
 # Home Assistant Voice Satellite
 
+[![Open your Home Assistant instance and add this repository to HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=AndriesMuylaert&repository=ha-personal-assistant&category=integration)
+
 [![HACS](https://img.shields.io/badge/HACS-Custom-orange.svg?style=for-the-badge&logo=homeassistantcommunitystore&logoColor=white)](https://hacs.xyz/)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-Custom%20Integration-blue.svg?style=for-the-badge&logo=homeassistant&logoColor=white)](https://www.home-assistant.io/)
-[![Release](https://img.shields.io/github/v/release/AndriesMuylaert/ha-personal-assistant?style=for-the-badge)](https://github.com/AndriesMuylaert/ha-personal-assistant/releases/latest)
-[![Checks](https://img.shields.io/github/actions/workflow/status/AndriesMuylaert/ha-personal-assistant/validate.yml?branch=main&style=for-the-badge&label=checks)](https://github.com/AndriesMuylaert/ha-personal-assistant/actions/workflows/validate.yml)
+[![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-Andries%20Muylaert-ffdd00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://www.buymeacoffee.com/AndriesMuylaert)
 
-> This project was made with the help of [Claude](https://claude.ai) from Anthropic.
-> It is a community project, not made or supported by the Home Assistant project, the Open Home Foundation, Portworld (Sunworld), Google or Apple. Use it at your own risk.
+> **This integration was made possible with the help of [Claude](https://claude.ai) from Anthropic.**
 
 Turns a YC-SM08P Android wall tablet into a voice satellite for your own Home Assistant. Say **"Hey Jarvis"**, **"Hey Home"**, **"Okay Nabu"** or **"Hey Mycroft"**, and ask your question. Light flows along the edges of the screen while it listens, and the answer appears on top of whatever the tablet was showing.
+
+> *Android* is a trademark of Google LLC. *SM08P* and *YC-SM08P* are product names of Portworld (Sunworld) Technology Co., Ltd. This is an independent community project, not affiliated with or endorsed by Google, Portworld, the Home Assistant project or the Open Home Foundation. Use it at your own risk.
+
+![A Home Assistant dashboard with coloured light along the edges of the screen, a glowing orb and the word Listening](docs/listening.png)
 
 ## Quick start
 
@@ -22,25 +26,24 @@ Turns a YC-SM08P Android wall tablet into a voice satellite for your own Home As
 | 1. Check that your voice assistant can hear and speak | [![Open the voice assistants in Home Assistant](https://my.home-assistant.io/badges/voice_assistants.svg)](https://my.home-assistant.io/redirect/voice_assistants/) |
 | 2. Download the integration with HACS, and restart Home Assistant | [![Open this repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=AndriesMuylaert&repository=ha-personal-assistant&category=integration) |
 | 3. Add the integration | [![Add the integration to Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=sm08p_assistant) |
-| 4. Optional: add the MCP server, to see your devices on the tablet | [![Add the MCP server](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=mcp_server) |
+| 4. Optional: add the MCP server, to get buttons for your devices in the assistant | [![Add the MCP server](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=mcp_server) |
 | 5. Install the app on the tablet | [Download the APK](https://github.com/AndriesMuylaert/ha-personal-assistant/releases/latest/download/HA-Voice-Satellite.apk) |
 
 The steps are explained [below](#before-you-start-a-voice-assistant-in-home-assistant).
 
 ## What you see
 
-The app has two faces:
+The assistant appears **on top of your dashboard**, as in these pictures. Android only lets an app do this after you allow it to come to the foreground: open the app and tap **Show on top of other apps** (Android also calls this *Display over other apps*). **Without that permission you only hear the assistant, and see nothing.**
 
-- **The assistant**, shown here. It appears **on top of any screen**, such as your dashboard, when you say a wake word or tap the round button. It closes by itself.
-- **The settings page**, which you see when you open the app from its icon. You need it for the login, the permissions and the wake words, and then you can forget about it. Tap **Show the assistant** there to see the other face.
+| You tapped the round button | The answer |
+|---|---|
+| ![Six devices that can be tapped, above the orb](docs/touch.png) | ![A card with the question and the answer, and below it the light that was switched on](docs/answer.png) |
+| **A longer answer, while a timer runs** | **On an upright tablet, and when a timer ends** |
+| ![A plan for the evening in a card that can be scrolled, below a timer](docs/long.png) | <img src="docs/portrait.png" width="48%" alt="The answer on an upright tablet"> <img src="docs/timer.png" width="48%" alt="A timer with a Stop button"> |
 
-| You said a wake word | You tapped the round button | The answer |
-|---|---|---|
-| ![A dashboard with coloured light along the edges of the screen, a glowing orb and the word Listening](docs/listening.png) | ![Six devices that can be tapped, above the orb](docs/touch.png) | ![A card with the question and the answer, and below it the light that was switched on](docs/answer.png) |
+*The dashboards are real Home Assistant screens. The assistant on top of them is drawn on a computer by the app's own code, with example questions and devices. It can look slightly different on your tablet.*
 
-*These pictures are made on a computer with the app's own drawing code. The dashboard behind it and the devices are examples. They are not photos of a tablet.*
-
-If the assistant never appears like this, the app misses the permission **Show on top of other apps**.
+**When you open the app from its icon, you see something else: the settings page**, for the login, the permissions and the wake words. After the setup you rarely need it. Tap **Show the assistant** there to try the assistant.
 
 ## What it does
 
@@ -83,12 +86,23 @@ Without HACS: copy `custom_components/sm08p_assistant` into the `custom_componen
 
 [![Add the MCP server](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=mcp_server)
 
-Home Assistant's own **Model Context Protocol Server** gives the app the devices you exposed to the assistant. They appear when you open the assistant by touch, and a tap switches them. Talking works without it: an AI model that you connect in Home Assistant already gets the same tools directly.
+The app uses Home Assistant's own **Model Context Protocol Server** for one thing: the **device buttons** that appear when you open the assistant by touch. It asks the server which devices you exposed to the assistant and how they are now, and switches them through it when you tap.
+
+| | With the MCP server | Without it |
+|---|---|---|
+| Wake words, questions, voice control, timers, announcements | ✅ | ✅ |
+| Devices that a spoken command just switched | ✅ | ✅ |
+| Device buttons when you open the assistant by touch | ✅ | – |
+
+So skip this step if you only want to talk.
 
 ## 3. Install the app
 
 1. Copy [HA-Voice-Satellite.apk](HA-Voice-Satellite.apk) to the tablet and open it, or run `adb install HA-Voice-Satellite.apk`. Allow installing from this source if Android asks.
-2. Open **Voice Satellite** and allow the microphone, showing on top of other apps, and running in the background. All three are needed.
+2. Open **Voice Satellite** and allow these three. All are needed:
+   - **Use the microphone**, to hear you.
+   - **Show on top of other apps**, to bring the assistant to the foreground over your dashboard.
+   - **Keep running in the background**, to keep listening for the wake words.
 3. Log in to Home Assistant. The app looks for it on your network. A separate Home Assistant user without administrator rights is enough, and the safest choice for a tablet on the wall.
 4. Say a wake word, then your question. Under **Wake words** you see whether it hears you, and you can make it stricter or more eager.
 
@@ -215,3 +229,13 @@ pytest
 - Wake word training and the three official models: [microWakeWord](https://github.com/OHF-Voice/micro-wake-word) and [its models](https://github.com/esphome/micro-wake-word-models), Apache 2.0.
 - Audio front end: ported from [TensorFlow](https://github.com/tensorflow/tflite-micro) (Apache 2.0) and [KISS FFT](https://github.com/mborgerding/kissfft) by Mark Borgerding (BSD 3-clause). See [NOTICE](NOTICE).
 - Voices used to train "Hey Home": [Piper Sample Generator](https://github.com/rhasspy/piper-sample-generator) (MIT). Background sounds: the ESC-10 part of [ESC-50](https://github.com/karolpiczak/ESC-50) by K. J. Piczak (CC BY).
+
+**Author:** [Andries Muylaert](https://github.com/AndriesMuylaert)
+
+This integration was made possible with the help of **[Claude](https://claude.ai)** from [Anthropic](https://www.anthropic.com).
+
+## Support
+
+Do you enjoy this project? You can support me by buying me a coffee ☕ Scan the QR code or click it. Thank you!
+
+[![QR code to buy Andries Muylaert a coffee](docs/buymeacoffee-qr.png)](https://www.buymeacoffee.com/AndriesMuylaert)

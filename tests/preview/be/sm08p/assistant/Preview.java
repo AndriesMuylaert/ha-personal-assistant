@@ -4,7 +4,6 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 
 import java.awt.Color;
-import java.awt.GradientPaint;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.io.File;
@@ -29,26 +28,28 @@ public class Preview {
         a.phase = Phase.LISTENING;
         icon(a, new File(args[1], "icon.png"), 256);
         icon(a, new File(args[1], "icon@2x.png"), 512);
-        render("listening", a, 800, 1280, 1.3f, 0.7f);
+        render("listening", "aura", a, 1280, 800, 1.3f, 0.7f);
 
         a.phase = Phase.LISTENING;
         for (String[] t : new String[][] {{"Kitchen light", "light", "on"}, {"Sofa lamp", "light", "on"},
                 {"Ceiling fan", "fan", "on"}, {"Coffee machine", "switch", "off"},
-                {"Bedroom blinds", "cover", "closed"}, {"Garden spots on the big terrace", "light", "off"}}) {
+                {"Bedroom blinds", "cover", "closed"}, {"Garden spots", "light", "off"}}) {
             a.tiles.add(tile(t[0], t[1], t[2]));
         }
-        render("touch", a, 800, 1280, 4.1f, 0.2f);
+        render("touch", "aura", a, 1280, 800, 4.1f, 0.2f);
 
         a.tiles.clear();
         a.phase = Phase.THINKING;
         a.heard = "What's the temperature upstairs?";
-        render("thinking", a, 800, 1280, 2.2f, 0);
+        render("thinking", "aura", a, 1280, 800, 2.2f, 0);
 
         a.phase = Phase.SPEAKING;
         a.heard = "Turn on the kitchen light";
         a.answer = "Turned on the light";
         a.tiles.add(tile("Kitchen light", "light", "on"));
-        render("answer", a, 800, 1280, 5.7f, 0.3f);
+        render("answer", "aura", a, 1280, 800, 5.7f, 0.3f);
+
+        render("portrait", "home", a, 800, 1280, 5.7f, 0.3f);
 
         a.tiles.clear();
         a.heard = "Plan a cosy evening for four, with dinner, music and the right lighting";
@@ -58,18 +59,18 @@ public class Preview {
                 + "- 21:30 Close the blinds and switch on the garden spots\n\n"
                 + "Shall I schedule all of this for you, or would you like to change something first?";
         timer(a, "pasta", 754, 1200, false);
-        render("long", a, 1280, 800, 3.3f, 0.4f);
+        render("long", "aura", a, 1280, 800, 3.3f, 0.4f);
 
         a.timers.clear();
         a.phase = Phase.HIDDEN;
         timer(a, "pasta", 0, 1200, true);
-        render("timer", a, 800, 1280, 0.4f, 0);
+        render("timer", "home_dark", a, 800, 1280, 0.4f, 0);
         a.timers.clear();
         a.phase = Phase.SHOWING;
         a.heard = "";
         a.answer = "";
         a.problem = Assistant.Problem.NOT_CONNECTED;
-        render("problem", a, 800, 1280, 1f, 0);
+        render("problem", "home", a, 800, 1280, 1f, 0);
     }
 
     /** The orb on its own, for Home Assistant and HACS. */
@@ -140,50 +141,15 @@ public class Preview {
         a.timers.add(t);
     }
 
-    private static void render(String name, Assistant a, int w, int h, float time, float voice)
+    private static void render(String name, String background, Assistant a, int w, int h, float time, float voice)
             throws Exception {
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-        dashboard(b.image.createGraphics(), w, h);
+        b.image.createGraphics().drawImage(ImageIO.read(new File("backgrounds", background + ".png")),
+                0, 0, null);
         new Painter().draw(new Canvas(b), w, h, a, time, 1,
                 a.phase == Phase.HIDDEN ? 0 : 1, voice);
         java.awt.image.BufferedImage flat = new java.awt.image.BufferedImage(w, h, 1);
         flat.createGraphics().drawImage(b.image, 0, 0, null);
         ImageIO.write(flat, "png", new File(folder, name + ".png"));
-    }
-
-    /** An example dashboard, to show that the assistant appears on top of it. */
-    private static void dashboard(Graphics2D g, int w, int h) {
-        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g.setPaint(new GradientPaint(0, 0, new Color(0xE8EDF3), w, h, new Color(0xCBD8E6)));
-        g.fillRect(0, 0, w, h);
-        text(g, "Your dashboard", 40, 92, 44, 0x1F2733);
-        text(g, "21:14", w - 150, 92, 44, 0x1F2733);
-        String[][] cards = {{"Living room", "21.4 °C"}, {"Kitchen", "Light on"}, {"Front door", "Locked"},
-                {"Garage", "Closed"}, {"Solar panels", "1.8 kW"}, {"Washing machine", "12 min left"},
-                {"Bedroom", "19.0 °C"}, {"Garden", "Lights off"}};
-        int columns = w > h ? 4 : 2;
-        int size = (w - 32 * (columns + 1)) / columns;
-        int n = 0;
-        for (int y = 140; y < h; y += 180) {
-            for (int i = 0; i < columns; i++) {
-                String[] card = cards[n++ % cards.length];
-                int x = 32 + i * (size + 32);
-                g.setColor(new Color(0xFFFFFF));
-                g.fillRoundRect(x, y, size, 148, 28, 28);
-                g.setColor(new Color(n % 3 == 2 ? 0xF5C26B : 0xC9D3DE));
-                g.fillOval(x + 24, y + 46, 56, 56);
-                text(g, card[0], x + 98, y + 70, 24, 0x1F2733);
-                text(g, card[1], x + 98, y + 100, 20, 0x6B7685);
-            }
-        }
-    }
-
-    private static void text(Graphics2D g, String s, int x, int y, float size, int color) {
-        android.graphics.Bitmap b = Bitmap.createBitmap(900, 120, Bitmap.Config.ARGB_8888);
-        android.graphics.Paint p = new android.graphics.Paint(1);
-        p.setTextSize(size);
-        p.setColor(0xFF000000 | color);
-        new Canvas(b).drawText(s, 0, 80, p);
-        g.drawImage(b.image, x, y - 80, null);
     }
 }
