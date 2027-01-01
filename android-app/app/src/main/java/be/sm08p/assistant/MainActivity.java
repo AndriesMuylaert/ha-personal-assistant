@@ -213,6 +213,18 @@ public class MainActivity extends Activity {
         card.addView(status);
         hint = note("");
         card.addView(hint);
+        card.addView(button("Show the assistant", true, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (!Overlay.allowed(MainActivity.this)) {
+                    toast("First allow showing on top of other apps");
+                } else if (AssistantService.instance != null) {
+                    AssistantService.instance.assistant().open();
+                }
+            }
+        }));
+        card.addView(note("This page is only for the settings. The assistant itself appears on top "
+                + "of any screen, when you say a wake word or tap the round button."));
         LinearLayout steps = column();
         steps.addView(button("1.  Get the integration from HACS", true, browse(LINK_HACS)));
         steps.addView(button("2.  Add to Home Assistant", true, browse(LINK_ADD)));
@@ -335,14 +347,6 @@ public class MainActivity extends Activity {
             @Override
             public void onClick(View v) {
                 askLedKey();
-            }
-        }));
-        card.addView(button("Talk now", true, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (AssistantService.instance != null) {
-                    AssistantService.instance.assistant().open();
-                }
             }
         }));
         return card;

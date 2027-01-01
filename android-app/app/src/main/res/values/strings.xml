@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">SM08P Assistant</string>
+    <string name="app_name">Home Assistant Voice Satellite</string>
+    <!-- Under the icon, where there is little room. -->
+    <string name="launcher_name">Voice Satellite</string>
 </resources>

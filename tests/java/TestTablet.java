@@ -116,7 +116,8 @@ public class TestTablet {
         info.name = "Hall tablet";
         info.version = "1.0.0";
         info.wakeWords = Arrays.asList(new String[] {"hey_jarvis", "Hey Jarvis"},
-                new String[] {"hey_home", "Hey Home"});
+                new String[] {"hey_home", "Hey Home"},
+                new String[] {"okay_nabu", "Okay Nabu"}, new String[] {"hey_mycroft", "Hey Mycroft"});
         info.active = Arrays.asList("hey_jarvis", "hey_home");
         info.volume = 80;
         assistant = new Assistant(account, loop, device, info);

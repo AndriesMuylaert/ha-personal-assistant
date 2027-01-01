@@ -95,6 +95,29 @@ public class Preview {
                     (size - bar[1] * s) / 2, 3.4f * s, bar[1] * s, 3.4f * s, 3.4f * s));
         }
         ImageIO.write(out, "png", file);
+        // The logo: the icon with the name next to it, for light and for dark backgrounds.
+        String scale = size > 256 ? "@2x" : "";
+        int h = size;
+        int orb = h * 9 / 10;
+        for (boolean dark : new boolean[] {false, true}) {
+            android.graphics.Paint p = new android.graphics.Paint(1);
+            p.setTypeface(android.graphics.Typeface.create("sans-serif-medium", 0));
+            p.setTextSize(h * 0.36f);
+            p.setColor(dark ? 0xFFFFFFFF : 0xFF1A1446);
+            int w = orb + Math.round(h * 0.18f + Math.max(p.measureText("Voice"), p.measureText("Satellite")));
+            Bitmap logo = Bitmap.createBitmap(w, orb, Bitmap.Config.ARGB_8888);
+            Graphics2D l = logo.image.createGraphics();
+            l.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                    RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            l.drawImage(out, 0, 0, orb, orb, null);
+            Canvas c = new Canvas(logo);
+            c.drawText("Voice", orb + h * 0.16f, orb * 0.46f, p);
+            c.drawText("Satellite", orb + h * 0.16f, orb * 0.86f, p);
+            java.awt.image.BufferedImage plain = new java.awt.image.BufferedImage(w, orb, 2);
+            plain.createGraphics().drawImage(logo.image, 0, 0, null);
+            ImageIO.write(plain, "png",
+                    new File(file.getParentFile(), (dark ? "dark_logo" : "logo") + scale + ".png"));
+        }
     }
 
     private static Tile tile(String name, String domain, String state) throws Exception {
@@ -128,23 +151,39 @@ public class Preview {
         ImageIO.write(flat, "png", new File(folder, name + ".png"));
     }
 
-    /** Something to show behind the assistant. */
+    /** An example dashboard, to show that the assistant appears on top of it. */
     private static void dashboard(Graphics2D g, int w, int h) {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setPaint(new GradientPaint(0, 0, new Color(0xE8EDF3), w, h, new Color(0xCBD8E6)));
         g.fillRect(0, 0, w, h);
+        text(g, "Your dashboard", 40, 92, 44, 0x1F2733);
+        text(g, "21:14", w - 150, 92, 44, 0x1F2733);
+        String[][] cards = {{"Living room", "21.4 °C"}, {"Kitchen", "Light on"}, {"Front door", "Locked"},
+                {"Garage", "Closed"}, {"Solar panels", "1.8 kW"}, {"Washing machine", "12 min left"},
+                {"Bedroom", "19.0 °C"}, {"Garden", "Lights off"}};
         int columns = w > h ? 4 : 2;
         int size = (w - 32 * (columns + 1)) / columns;
-        for (int y = 96; y < h; y += 180) {
+        int n = 0;
+        for (int y = 140; y < h; y += 180) {
             for (int i = 0; i < columns; i++) {
+                String[] card = cards[n++ % cards.length];
+                int x = 32 + i * (size + 32);
                 g.setColor(new Color(0xFFFFFF));
-                g.fillRoundRect(32 + i * (size + 32), y, size, 148, 28, 28);
-                g.setColor(new Color((i + y) % 3 == 0 ? 0xF5C26B : 0xC9D3DE));
-                g.fillOval(56 + i * (size + 32), y + 30, 56, 56);
-                g.setColor(new Color(0xDDE4EC));
-                g.fillRoundRect(130 + i * (size + 32), y + 40, size / 3, 14, 14, 14);
-                g.fillRoundRect(130 + i * (size + 32), y + 64, size / 4, 12, 12, 12);
+                g.fillRoundRect(x, y, size, 148, 28, 28);
+                g.setColor(new Color(n % 3 == 2 ? 0xF5C26B : 0xC9D3DE));
+                g.fillOval(x + 24, y + 46, 56, 56);
+                text(g, card[0], x + 98, y + 70, 24, 0x1F2733);
+                text(g, card[1], x + 98, y + 100, 20, 0x6B7685);
             }
         }
+    }
+
+    private static void text(Graphics2D g, String s, int x, int y, float size, int color) {
+        android.graphics.Bitmap b = Bitmap.createBitmap(900, 120, Bitmap.Config.ARGB_8888);
+        android.graphics.Paint p = new android.graphics.Paint(1);
+        p.setTextSize(size);
+        p.setColor(0xFF000000 | color);
+        new Canvas(b).drawText(s, 0, 80, p);
+        g.drawImage(b.image, x, y - 80, null);
     }
 }

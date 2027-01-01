@@ -12,7 +12,8 @@ import be.sm08p.assistant.core.Account;
 /** Everything the app remembers between restarts. */
 final class Prefs implements Account.Store {
     /** The wake words in the app: file name in assets/wake, and what you say. */
-    static final String[][] WAKE_WORDS = {{"hey_jarvis", "Hey Jarvis"}, {"hey_home", "Hey Home"}};
+    static final String[][] WAKE_WORDS = {{"hey_jarvis", "Hey Jarvis"}, {"hey_home", "Hey Home"},
+            {"okay_nabu", "Okay Nabu"}, {"hey_mycroft", "Hey Mycroft"}};
 
     final SharedPreferences prefs;
 

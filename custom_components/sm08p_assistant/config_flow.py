@@ -20,4 +20,4 @@ class AssistantConfigFlow(ConfigFlow, domain=DOMAIN):
         """Ask for confirmation."""
         if user_input is None:
             return self.async_show_form(step_id="user")
-        return self.async_create_entry(title="SM08P tablets", data={CONF_TABLETS: {}})
+        return self.async_create_entry(title="Voice satellites", data={CONF_TABLETS: {}})

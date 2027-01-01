@@ -330,7 +330,7 @@ final class Painter {
     private static String explain(Assistant.Problem p) {
         switch (p) {
             case NOT_LOGGED_IN:
-                return "Open the SM08P Assistant app and log in to Home Assistant.";
+                return "Open the Voice Satellite app and log in to Home Assistant.";
             case NOT_CONNECTED:
                 return "I can't reach Home Assistant right now.";
             case NO_SPEECH_TO_TEXT:

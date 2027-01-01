@@ -1,18 +1,48 @@
-# YC-SM08P Assistant
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="custom_components/sm08p_assistant/brand/dark_logo.png">
+  <img alt="Voice Satellite" src="custom_components/sm08p_assistant/brand/logo.png" width="300">
+</picture>
+
+# Home Assistant Voice Satellite
 
 [![HACS](https://img.shields.io/badge/HACS-Custom-orange.svg?style=for-the-badge&logo=homeassistantcommunitystore&logoColor=white)](https://hacs.xyz/)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-Custom%20Integration-blue.svg?style=for-the-badge&logo=homeassistant&logoColor=white)](https://www.home-assistant.io/)
+[![Release](https://img.shields.io/github/v/release/AndriesMuylaert/ha-personal-assistant?style=for-the-badge)](https://github.com/AndriesMuylaert/ha-personal-assistant/releases/latest)
+[![Checks](https://img.shields.io/github/actions/workflow/status/AndriesMuylaert/ha-personal-assistant/validate.yml?branch=main&style=for-the-badge&label=checks)](https://github.com/AndriesMuylaert/ha-personal-assistant/actions/workflows/validate.yml)
 
 > This project was made with the help of [Claude](https://claude.ai) from Anthropic.
-> It is not made or supported by Portworld (Sunworld), Google, Apple or the Home Assistant project. Use it at your own risk.
+> It is a community project, not made or supported by the Home Assistant project, the Open Home Foundation, Portworld (Sunworld), Google or Apple. Use it at your own risk.
 
-Say **"Hey Jarvis"** or **"Hey Home"** to an SM08P wall tablet, and talk to your own Home Assistant. Light flows along the edges of the screen while it listens, and the answer appears on top of whatever the tablet was showing.
+Turns a YC-SM08P Android wall tablet into a voice satellite for your own Home Assistant. Say **"Hey Jarvis"**, **"Hey Home"**, **"Okay Nabu"** or **"Hey Mycroft"**, and ask your question. Light flows along the edges of the screen while it listens, and the answer appears on top of whatever the tablet was showing.
 
-| Listening | Opened by touch | Answer |
+## Quick start
+
+| Step | |
+|---|---|
+| 1. Check that your voice assistant can hear and speak | [![Open the voice assistants in Home Assistant](https://my.home-assistant.io/badges/voice_assistants.svg)](https://my.home-assistant.io/redirect/voice_assistants/) |
+| 2. Download the integration with HACS, and restart Home Assistant | [![Open this repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=AndriesMuylaert&repository=ha-personal-assistant&category=integration) |
+| 3. Add the integration | [![Add the integration to Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=sm08p_assistant) |
+| 4. Optional: add the MCP server, to see your devices on the tablet | [![Add the MCP server](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=mcp_server) |
+| 5. Install the app on the tablet | [Download the APK](https://github.com/AndriesMuylaert/ha-personal-assistant/releases/latest/download/HA-Voice-Satellite.apk) |
+
+The steps are explained [below](#before-you-start-a-voice-assistant-in-home-assistant).
+
+## What you see
+
+The app has two faces:
+
+- **The assistant**, shown here. It appears **on top of any screen**, such as your dashboard, when you say a wake word or tap the round button. It closes by itself.
+- **The settings page**, which you see when you open the app from its icon. You need it for the login, the permissions and the wake words, and then you can forget about it. Tap **Show the assistant** there to see the other face.
+
+| You said a wake word | You tapped the round button | The answer |
 |---|---|---|
-| ![Coloured light along the edges of the screen, a glowing orb and the word Listening](docs/listening.png) | ![Six devices that can be tapped, above the orb](docs/touch.png) | ![A card with the question and the answer, and below it the light that was switched on](docs/answer.png) |
+| ![A dashboard with coloured light along the edges of the screen, a glowing orb and the word Listening](docs/listening.png) | ![Six devices that can be tapped, above the orb](docs/touch.png) | ![A card with the question and the answer, and below it the light that was switched on](docs/answer.png) |
 
-*These pictures are drawn by the app's own code with example data.*
+*These pictures are made on a computer with the app's own drawing code. The dashboard behind it and the devices are examples. They are not photos of a tablet.*
+
+If the assistant never appears like this, the app misses the permission **Show on top of other apps**.
+
+## What it does
 
 - **The wake words are recognised on the tablet.** Audio only goes to your Home Assistant after a wake word or a touch.
 - **Home Assistant does the thinking**, with the voice assistants you set up there: local ones, an AI model, or Home Assistant Cloud. Nothing else is needed.
@@ -26,8 +56,8 @@ There are two parts:
 
 | Part | What it does |
 |---|---|
-| **SM08P Assistant** (`SM08P-Assistant.apk`) | The app on the tablet. It works on its own with the basics. |
-| **YC-SM08P Assistant** (`custom_components/sm08p_assistant`) | The integration, installable with HACS. It makes the tablet a real voice satellite: timers, announcements, an assistant for each wake word, and settings in Home Assistant. |
+| **Voice Satellite** app (`HA-Voice-Satellite.apk`) | The app on the tablet. It works on its own with the basics. |
+| **Home Assistant Voice Satellite** (`custom_components/sm08p_assistant`) | The integration, installable with HACS. It makes the tablet a real voice satellite: timers, announcements, an assistant for each wake word, and settings in Home Assistant. |
 
 ## Before you start: a voice assistant in Home Assistant
 
@@ -35,15 +65,17 @@ You need Home Assistant 2026.2 or newer, with a voice assistant that can hear an
 
 Then choose under **Expose** which devices the assistant may use.
 
+[![Open the voice assistants in Home Assistant](https://my.home-assistant.io/badges/voice_assistants.svg)](https://my.home-assistant.io/redirect/voice_assistants/)
+
 ## 1. Install the integration
 
 With HACS:
 
 1. [![Open this repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=AndriesMuylaert&repository=ha-personal-assistant&category=integration)
    Or in HACS, open the three-dot menu, choose **Custom repositories**, and add `https://github.com/AndriesMuylaert/ha-personal-assistant` with type **Integration**.
-2. Download **YC-SM08P Assistant** and restart Home Assistant.
+2. Download **Home Assistant Voice Satellite** and restart Home Assistant.
 3. [![Add the integration to Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=sm08p_assistant)
-   Or go to **Settings > Devices & services > Add integration** and search for **YC-SM08P Assistant**. There is nothing to fill in.
+   Or go to **Settings > Devices & services > Add integration** and search for **Home Assistant Voice Satellite**. There is nothing to fill in.
 
 Without HACS: copy `custom_components/sm08p_assistant` into the `custom_components` folder next to your `configuration.yaml`, restart, and do step 3.
 
@@ -55,12 +87,14 @@ Home Assistant's own **Model Context Protocol Server** gives the app the devices
 
 ## 3. Install the app
 
-1. Copy [SM08P-Assistant.apk](SM08P-Assistant.apk) to the tablet and open it, or run `adb install SM08P-Assistant.apk`. Allow installing from this source if Android asks.
-2. Open **SM08P Assistant** and allow the microphone, showing on top of other apps, and running in the background. All three are needed.
+1. Copy [HA-Voice-Satellite.apk](HA-Voice-Satellite.apk) to the tablet and open it, or run `adb install HA-Voice-Satellite.apk`. Allow installing from this source if Android asks.
+2. Open **Voice Satellite** and allow the microphone, showing on top of other apps, and running in the background. All three are needed.
 3. Log in to Home Assistant. The app looks for it on your network. A separate Home Assistant user without administrator rights is enough, and the safest choice for a tablet on the wall.
-4. Say "Hey Jarvis" or "Hey Home", then your question. Under **Wake words** you see whether it hears you, and you can make it stricter or more eager.
+4. Say a wake word, then your question. Under **Wake words** you see whether it hears you, and you can make it stricter or more eager.
 
 The tablet appears in Home Assistant by itself. Repeat this for each tablet. After a reboot the app starts by itself.
+
+[![Show the integration in Home Assistant](https://my.home-assistant.io/badges/integration.svg)](https://my.home-assistant.io/redirect/integration/?domain=sm08p_assistant)
 
 ## 4. Use it
 
@@ -79,6 +113,8 @@ In Home Assistant you get these for each tablet (the exact names can differ on y
 | `assist_satellite.sm08p_tablet` | The satellite. Shows idle, listening, processing or responding. |
 | `select.sm08p_tablet_assistant_for_hey_jarvis` | The assistant for "Hey Jarvis". |
 | `select.sm08p_tablet_assistant_for_hey_home` | The assistant for "Hey Home". |
+| `select.sm08p_tablet_assistant_for_okay_nabu` | The assistant for "Okay Nabu". |
+| `select.sm08p_tablet_assistant_for_hey_mycroft` | The assistant for "Hey Mycroft". |
 | `select.sm08p_tablet_finished_speaking_detection` | How long a pause ends your sentence. |
 | `switch.sm08p_tablet_microphone_off` | Switches the microphone off. Only a touch on the tablet itself can then start it. |
 | `number.sm08p_tablet_assistant_volume` | How loud it speaks. |
@@ -112,22 +148,24 @@ actions:
 
 ## The wake words
 
-Both are [microWakeWord](https://github.com/OHF-Voice/micro-wake-word) models, the same kind as in the Home Assistant Voice Preview Edition. The app runs them with its own small engine, without native libraries.
+All four are [microWakeWord](https://github.com/OHF-Voice/micro-wake-word) models, the same kind as in the Home Assistant Voice Preview Edition. The app runs them with its own small engine, without native libraries.
 
-- **Hey Jarvis** is the official model by Kevin Ahrendt.
+- **Hey Jarvis**, **Okay Nabu** and **Hey Mycroft** are the official models by Kevin Ahrendt.
 - **Hey Home** was trained for this project, because no such model existed. It learned only from computer voices, so expect it to be less accurate than "Hey Jarvis". It also reacts to longer phrases that start the same, like "Hey Home Assistant".
 
-Measured with the app's own engine, on computer voices in rooms with echo and noise:
+All four are on after the installation. Every extra wake word is an extra chance of a false alarm, so switch off what you do not use, in the app or in Home Assistant.
 
-| | Hey Jarvis | Hey Home |
-|---|---|---|
-| Recognised, same speech engine as the training but new clips | 98% | 85% |
-| Recognised, speech engines that were not used to train Hey Home | 88% | 53% |
-| False alarms in 26 minutes of recorded speech by real people | 0 | 2 |
+Measured with the app's own engine, on computer voices in rooms with echo and noise, at the normal setting:
 
-Neither was measured with real people saying the wake words, or on the tablet. For "Hey Jarvis" the same engine only means the same kind of voices, because its exact training data is not known.
+| | Hey Jarvis | Hey Mycroft | Okay Nabu | Hey Home |
+|---|---|---|---|---|
+| Recognised, voices like those in the training | 98% | 81% | 67% | 85% |
+| Recognised, three other computer voices | 88% | 80% | 47% | 53% |
+| False alarms in 26 minutes of recorded speech by real people | 0 | 0 | 0 | 2 |
 
-If it reacts too often, make it stricter in the app, or switch "Hey Home" off there.
+This only compares them with each other, in difficult conditions. Nobody measured them with real people saying the wake words, or on the tablet. Computer voices also say "Nabu" in odd ways. The exact training data of the three official models is not known.
+
+If it reacts too often, make it stricter in the app, or switch "Hey Home" off there. If it does not hear you, choose **Eager**.
 
 To use your own model, replace a `.tflite` and `.json` pair in `android-app/app/src/main/assets/wake`, change the list in `Prefs.java`, and build the app. Models for ESPHome work, models for openWakeWord do not.
 
@@ -154,7 +192,7 @@ To use your own model, replace a `.tflite` and `.json` pair in `android-app/app/
 The source is in `android-app`, in plain Java without libraries. Android only installs an update over the existing app if both are signed with the same key, so put the key as `signing.p12` in `android-app`. It is not in this repository, and must never be. To make a new key instead (you then have to uninstall the old app first):
 
 ```
-keytool -genkeypair -keystore signing.p12 -storetype PKCS12 -storepass sm08p-assistant -alias assistant -keyalg RSA -keysize 3072 -validity 10950 -dname "CN=SM08P Assistant"
+keytool -genkeypair -keystore signing.p12 -storetype PKCS12 -storepass sm08p-assistant -alias assistant -keyalg RSA -keysize 3072 -validity 10950 -dname "CN=Voice Satellite"
 ```
 
 `build.sh` builds the APK on Ubuntu or Debian, and is how the included APK was made. The Gradle files are for Android Studio and have not been tested.
@@ -174,6 +212,6 @@ pytest
 
 ## Credits
 
-- Wake word training and the "Hey Jarvis" model: [microWakeWord](https://github.com/OHF-Voice/micro-wake-word) and [its models](https://github.com/esphome/micro-wake-word-models), Apache 2.0.
+- Wake word training and the three official models: [microWakeWord](https://github.com/OHF-Voice/micro-wake-word) and [its models](https://github.com/esphome/micro-wake-word-models), Apache 2.0.
 - Audio front end: ported from [TensorFlow](https://github.com/tensorflow/tflite-micro) (Apache 2.0) and [KISS FFT](https://github.com/mborgerding/kissfft) by Mark Borgerding (BSD 3-clause). See [NOTICE](NOTICE).
 - Voices used to train "Hey Home": [Piper Sample Generator](https://github.com/rhasspy/piper-sample-generator) (MIT). Background sounds: the ESC-10 part of [ESC-50](https://github.com/karolpiczak/ESC-50) by K. J. Piczak (CC BY).

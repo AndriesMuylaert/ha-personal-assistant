@@ -1,7 +1,7 @@
-"""Constants for the YC-SM08P Assistant integration."""
+"""Constants for the Home Assistant Voice Satellite integration."""
 
 DOMAIN = "sm08p_assistant"
 CONF_TABLETS = "tablets"
 
-# The first wake word uses the first assistant, the second one the second assistant.
-MAX_WAKE_WORDS = 2
+# The app has this many wake words at most. Each one has its own assistant.
+MAX_WAKE_WORDS = 8

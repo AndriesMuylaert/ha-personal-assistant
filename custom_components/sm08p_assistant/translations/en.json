@@ -2,8 +2,8 @@
   "config": {
     "step": {
       "user": {
-        "title": "YC-SM08P Assistant",
-        "description": "There is nothing to fill in. After this, open the SM08P Assistant app on the tablet and log in to Home Assistant. The tablet then appears here by itself."
+        "title": "Home Assistant Voice Satellite",
+        "description": "There is nothing to fill in. After this, open the Voice Satellite app on the tablet and log in to Home Assistant. The tablet then appears here by itself."
       }
     },
     "abort": {

@@ -236,7 +236,7 @@ async def test_entities(hass: HomeAssistant, app, integration, hass_access_token
     await app.until(phase="HIDDEN")
     await asyncio.sleep(0.2)
     assert hass.states.get(SATELLITE).state == "idle"
-    for word in ("hey_jarvis", "hey_home"):
+    for word in ("hey_jarvis", "hey_home", "okay_nabu", "hey_mycroft"):
         assert hass.states.get(f"select.hall_tablet_assistant_for_{word}").state == "preferred"
 
 
@@ -345,3 +345,26 @@ async def test_revoked_login(hass: HomeAssistant, app, hass_access_token) -> Non
     await asyncio.sleep(2)
     app.do("wake Hey Jarvis")
     await app.until(phase="SHOWING", problem="NOT_LOGGED_IN")
+
+
+async def test_new_wake_words_after_update(
+    hass: HomeAssistant, integration, app, hass_access_token
+) -> None:
+    """A tablet that was added with two wake words gets the others after an update."""
+    words = [{"id": "hey_jarvis", "phrase": "Hey Jarvis"}, {"id": "hey_home", "phrase": "Hey Home"}]
+    integration.runtime_data.connect(
+        "test-tablet-1",
+        {
+            "name": "Hall tablet", "version": "1.0.0", "wake_words": words,
+            "active_wake_words": ["hey_jarvis"], "muted": False, "volume": 80,
+        },
+    )
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_reload(integration.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("select.hall_tablet_assistant_for_hey_home")
+    assert hass.states.get("select.hall_tablet_assistant_for_okay_nabu") is None
+    await connect(hass, app, hass_access_token)
+    assert hass.states.get("select.hall_tablet_assistant_for_hey_home").state == "preferred"
+    assert hass.states.get("select.hall_tablet_assistant_for_okay_nabu").state == "preferred"
+    assert hass.states.get("select.hall_tablet_assistant_for_hey_mycroft").state == "preferred"

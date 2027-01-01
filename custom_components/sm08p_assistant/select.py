@@ -8,7 +8,7 @@ from homeassistant.components.assist_pipeline import (
 )
 from homeassistant.components.select import SelectEntityDescription
 from homeassistant.const import EntityCategory
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import DOMAIN
@@ -24,15 +24,23 @@ async def async_setup_entry(
     """Add the lists for each tablet."""
 
     def add(tablet: Tablet) -> None:
-        async_add_entities(
-            [
-                *(
+        async_add_entities([PauseSelect(hass, tablet)])
+        added = 0
+
+        @callback
+        def add_wake_words() -> None:
+            """Add the wake words that are new, also after an update of the app."""
+            nonlocal added
+            new = list(enumerate(tablet.wake_words))[added:]
+            if new:
+                added = len(tablet.wake_words)
+                async_add_entities(
                     WakeWordPipelineSelect(hass, tablet, i, word["phrase"])
-                    for i, word in enumerate(tablet.wake_words)
-                ),
-                PauseSelect(hass, tablet),
-            ]
-        )
+                    for i, word in new
+                )
+
+        add_wake_words()
+        entry.async_on_unload(tablet.listen(add_wake_words))
 
     entry.runtime_data.add_platform(add)
 

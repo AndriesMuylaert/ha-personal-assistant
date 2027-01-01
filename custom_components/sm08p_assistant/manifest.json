@@ -1,6 +1,6 @@
 {
   "domain": "sm08p_assistant",
-  "name": "YC-SM08P Assistant",
+  "name": "Home Assistant Voice Satellite",
   "after_dependencies": ["mcp_server"],
   "codeowners": ["@AndriesMuylaert"],
   "config_flow": true,
@@ -11,5 +11,5 @@
   "issue_tracker": "https://github.com/AndriesMuylaert/ha-personal-assistant/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "1.0.0"
+  "version": "1.1.0"
 }

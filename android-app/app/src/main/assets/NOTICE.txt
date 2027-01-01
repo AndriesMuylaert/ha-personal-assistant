@@ -4,7 +4,7 @@ MicroFrontend.java is a Java port of TensorFlow's microfrontend
   Copyright 2018 The TensorFlow Authors. Licensed under the Apache License, Version 2.0:
   http://www.apache.org/licenses/LICENSE-2.0
 
-assets/wake/hey_jarvis.* is the "Hey Jarvis" microWakeWord model by Kevin Ahrendt, from
+assets/wake/hey_jarvis, okay_nabu and hey_mycroft are microWakeWord models by Kevin Ahrendt, from
   https://github.com/esphome/micro-wake-word-models. Licensed under the Apache License, Version 2.0.
 
 The FFT in MicroFrontend.java is a Java port of KISS FFT:

@@ -1,7 +1,7 @@
 {
   "type": "micro",
   "wake_word": "Hey Home",
-  "author": "SM08P Assistant",
+  "author": "Home Assistant Voice Satellite",
   "website": "https://github.com/AndriesMuylaert/ha-personal-assistant",
   "model": "hey_home.tflite",
   "trained_languages": ["en"],

@@ -15,7 +15,7 @@ import pytest
 ROOT = Path(__file__).parents[1]
 MODELS = ROOT / "android-app/app/src/main/assets/wake"
 AUDIO = Path(__file__).parent / "audio"
-WORDS = ("hey_jarvis", "hey_home")
+WORDS = ("hey_jarvis", "hey_home", "okay_nabu", "hey_mycroft")
 
 
 def load(clip: Path) -> np.ndarray:
