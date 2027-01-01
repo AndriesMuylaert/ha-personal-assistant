@@ -3,7 +3,7 @@
   <img alt="Voice Satellite" src="custom_components/sm08p_assistant/brand/logo.png" width="300">
 </picture>
 
-# Voice Satellite for Android
+# Voice Satellite for Android Tablet
 
 [![Open your Home Assistant instance and add this repository to HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=AndriesMuylaert&repository=ha-personal-assistant&category=integration)
 
