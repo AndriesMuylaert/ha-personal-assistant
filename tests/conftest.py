@@ -9,7 +9,6 @@ import json
 from pathlib import Path
 import subprocess
 from typing import Any
-import urllib.request
 import wave
 
 from aiohttp.test_utils import TestServer
@@ -36,7 +35,6 @@ from custom_components.sm08p_assistant.const import DOMAIN
 
 ROOT = Path(__file__).parents[1]
 JAVA = ROOT / "android-app/app/src/main/java/be/sm08p/assistant"
-JSON_URL = "https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar"
 JSON_JAR = Path("/usr/share/java/com.android.json.jar")
 
 
@@ -142,23 +140,15 @@ class Tablet:
 
 
 @pytest.fixture(scope="session")
-def json_jar(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """Android has org.json built in, plain Java needs it as a file."""
-    if JSON_JAR.exists():
-        return JSON_JAR
-    target = tmp_path_factory.mktemp("jar") / "json.jar"
-    urllib.request.urlretrieve(JSON_URL, target)
-    return target
-
-
-@pytest.fixture(scope="session")
-def java_classes(tmp_path_factory: pytest.TempPathFactory, json_jar: Path) -> str:
+def java_classes(tmp_path_factory: pytest.TempPathFactory) -> str:
     """Compile the parts of the app that do not need Android."""
+    # Android has org.json built in, plain Java needs it as a file.
+    assert JSON_JAR.exists(), "Run: apt install libandroid-json-java"
     out = tmp_path_factory.mktemp("classes")
     sources = [*JAVA.glob("core/*.java"), *JAVA.glob("wake/*.java")]
     sources += (ROOT / "tests/java").glob("*.java")
-    subprocess.run(["javac", "-nowarn", "-cp", json_jar, "-d", out, *sources], check=True)
-    return f"{out}:{json_jar}"
+    subprocess.run(["javac", "-nowarn", "-cp", JSON_JAR, "-d", out, *sources], check=True)
+    return f"{out}:{JSON_JAR}"
 
 
 @pytest.fixture(autouse=True)

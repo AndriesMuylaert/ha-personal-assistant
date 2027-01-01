@@ -161,9 +161,10 @@ keytool -genkeypair -keystore signing.p12 -storetype PKCS12 -storepass sm08p-ass
 
 ## Running the tests
 
-The tests run the app's own code against a real Home Assistant, including the wake word engine against the official one. You need Python 3.14, a Java development kit and OpenSSL.
+The tests run the app's own code against a real Home Assistant, including the wake word engine against the official one. You need Python 3.14, a Java development kit, OpenSSL and, on Ubuntu or Debian, one package with Android's JSON code.
 
 ```
+sudo apt install libandroid-json-java
 pip install -r requirements_test.txt
 python tests/requirements.py | xargs pip install
 pytest
