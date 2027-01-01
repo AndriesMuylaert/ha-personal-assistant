@@ -31,7 +31,7 @@ from pytest_homeassistant_custom_component.common import (
 )
 from homeassistant.config_entries import ConfigFlow
 
-from custom_components.sm08p_assistant.const import DOMAIN
+from custom_components.voice_satellite_android.const import DOMAIN
 
 ROOT = Path(__file__).parents[1]
 JAVA = ROOT / "android-app/app/src/main/java/be/sm08p/assistant"

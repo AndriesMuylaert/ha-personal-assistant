@@ -12,7 +12,7 @@ from homeassistant.helpers import device_registry as dr, intent
 from homeassistant.setup import async_setup_component
 import pytest
 
-from custom_components.sm08p_assistant.const import DOMAIN
+from custom_components.voice_satellite_android.const import DOMAIN
 
 SATELLITE = "assist_satellite.hall_tablet"
 

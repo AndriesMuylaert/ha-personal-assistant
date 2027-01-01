@@ -1,15 +1,15 @@
 {
-  "domain": "sm08p_assistant",
-  "name": "Voice Satellite for Android",
+  "domain": "voice_satellite_android",
+  "name": "Voice Satellite for Android Tablet",
   "after_dependencies": ["mcp_server"],
   "codeowners": ["@AndriesMuylaert"],
   "config_flow": true,
   "dependencies": ["assist_pipeline", "assist_satellite", "intent", "websocket_api"],
-  "documentation": "https://github.com/AndriesMuylaert/ha-personal-assistant",
+  "documentation": "https://github.com/AndriesMuylaert/voice-satellite-android",
   "integration_type": "hub",
   "iot_class": "local_push",
-  "issue_tracker": "https://github.com/AndriesMuylaert/ha-personal-assistant/issues",
+  "issue_tracker": "https://github.com/AndriesMuylaert/voice-satellite-android/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "1.1.1"
+  "version": "2.0.0"
 }

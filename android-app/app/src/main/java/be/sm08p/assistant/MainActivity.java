@@ -45,8 +45,8 @@ import be.sm08p.assistant.core.Assistant;
 public class MainActivity extends Activity {
     private static final String MY = "https://my.home-assistant.io/redirect/";
     private static final String LINK_HACS = MY + "hacs_repository/?owner=AndriesMuylaert"
-            + "&repository=ha-personal-assistant&category=integration";
-    private static final String LINK_ADD = MY + "config_flow_start/?domain=sm08p_assistant";
+            + "&repository=voice-satellite-android&category=integration";
+    private static final String LINK_ADD = MY + "config_flow_start/?domain=voice_satellite_android";
     private static final String LINK_MCP = MY + "config_flow_start/?domain=mcp_server";
     private static final String LINK_VOICE = MY + "voice_assistants/";
 

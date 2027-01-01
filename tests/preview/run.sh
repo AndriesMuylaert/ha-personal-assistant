@@ -9,4 +9,4 @@ javac -nowarn -cp "$JSON" -d "$OUT" $(find . ../../android-app/app/src/main/java
     ../../android-app/app/src/main/java/be/sm08p/assistant/Painter.java -name '*.java')
 mkdir -p ../../docs
 java -Djava.awt.headless=true -cp "$OUT:$JSON" be.sm08p.assistant.Preview ../../docs \
-    ../../custom_components/sm08p_assistant/brand
+    ../../custom_components/voice_satellite_android/brand

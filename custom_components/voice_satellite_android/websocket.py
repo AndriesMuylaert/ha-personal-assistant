@@ -28,7 +28,7 @@ def async_register(hass: HomeAssistant) -> None:
 
 @websocket_api.websocket_command(
     {
-        vol.Required("type"): "sm08p_assistant/connect",
+        vol.Required("type"): "voice_satellite_android/connect",
         vol.Required("tablet"): vol.All(str, vol.Length(min=8, max=64)),
         vol.Required("name"): vol.All(str, vol.Length(min=1, max=100)),
         vol.Required("version"): str,
@@ -111,7 +111,7 @@ def _run(
 
 ws_run = websocket_api.websocket_command(
     {
-        vol.Required("type"): "sm08p_assistant/run",
+        vol.Required("type"): "voice_satellite_android/run",
         vol.Required("tablet"): str,
         vol.Required("run"): vol.All(int, vol.Range(min=1)),
         vol.Optional("wake_word"): vol.Any(str, None),
@@ -134,7 +134,7 @@ def _pipeline(
 
 ws_pipeline = websocket_api.websocket_command(
     {
-        vol.Required("type"): "sm08p_assistant/pipeline",
+        vol.Required("type"): "voice_satellite_android/pipeline",
         vol.Required("tablet"): str,
     }
 )(_with_satellite(_pipeline))
@@ -164,7 +164,7 @@ def _report(
 
 ws_report = websocket_api.websocket_command(
     {
-        vol.Required("type"): "sm08p_assistant/report",
+        vol.Required("type"): "voice_satellite_android/report",
         vol.Required("tablet"): str,
         vol.Optional("played"): bool,
         vol.Optional("cancelled"): bool,

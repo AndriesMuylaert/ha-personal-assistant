@@ -169,7 +169,7 @@ public final class Assistant implements HaClient.Listener {
         for (String[] w : info.wakeWords) {
             words.put(Account.json("id", w[0], "phrase", w[1]));
         }
-        client.send(Account.json("type", "sm08p_assistant/connect", "tablet", info.id,
+        client.send(Account.json("type", "voice_satellite_android/connect", "tablet", info.id,
                 "name", info.name, "version", info.version, "wake_words", words,
                 "active_wake_words", new JSONArray(info.active), "muted", info.muted,
                 "volume", info.volume), new HaClient.Reply() {
@@ -259,7 +259,7 @@ public final class Assistant implements HaClient.Listener {
     private void report(Object... pairs) {
         if (satellite) {
             JSONObject m = Account.json(pairs);
-            Account.put(m, "type", "sm08p_assistant/report");
+            Account.put(m, "type", "voice_satellite_android/report");
             Account.put(m, "tablet", info.id);
             client.send(m, null);
         }
@@ -315,7 +315,7 @@ public final class Assistant implements HaClient.Listener {
         device.chime(true);
         limit(mine, LISTEN_LIMIT_MS, Phase.LISTENING);
         if (satellite) {
-            client.send(Account.json("type", "sm08p_assistant/run", "tablet", info.id, "run", mine,
+            client.send(Account.json("type", "voice_satellite_android/run", "tablet", info.id, "run", mine,
                     "wake_word", phrase == null ? JSONObject.NULL : phrase), new HaClient.Reply() {
                 @Override
                 void onResult(JSONObject result) {
@@ -435,7 +435,7 @@ public final class Assistant implements HaClient.Listener {
             direct(mine, "intent", input, null, null);
             return;
         }
-        client.send(Account.json("type", "sm08p_assistant/pipeline", "tablet", info.id),
+        client.send(Account.json("type", "voice_satellite_android/pipeline", "tablet", info.id),
                 new HaClient.Reply() {
             @Override
             void onResult(JSONObject r) {

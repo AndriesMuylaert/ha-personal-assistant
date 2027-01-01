@@ -3,7 +3,7 @@ name: Release
 # Publishes the GitHub release `v<version>` (version = manifest.json) when it does not exist yet,
 # with the Android app attached. It waits until all checks in validate.yml have passed, as HACS asks.
 #
-# To release: raise "version" in custom_components/sm08p_assistant/manifest.json and push to main.
+# To release: raise "version" in custom_components/voice_satellite_android/manifest.json and push to main.
 on:
   workflow_run:
     workflows: [Validate]
@@ -26,7 +26,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version=$(jq -r .version custom_components/sm08p_assistant/manifest.json)
+          version=$(jq -r .version custom_components/voice_satellite_android/manifest.json)
           tag="v${version}"
           if gh release view "${tag}" >/dev/null 2>&1; then
             echo "Release ${tag} already exists"
