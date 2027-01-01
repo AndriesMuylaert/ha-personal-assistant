@@ -90,9 +90,9 @@ With HACS:
 
 Without HACS: copy `custom_components/voice_satellite_android` into the `custom_components` folder next to your `configuration.yaml`, restart, and do step 3.
 
-### Updating from version 1
+### If you used a test version
 
-Version 2 has a new internal name, so Home Assistant sees it as a new integration. Do this once:
+Test versions from before this release had another internal name, `sm08p_assistant`. Home Assistant sees this one as a new integration. Do this once:
 
 1. In **Settings > Devices & services**, open the old integration and delete it.
 2. In HACS, remove the old version. Then add this repository again, download it, and restart Home Assistant.
