@@ -27,7 +27,7 @@ Turns a YC-SM08P Android wall tablet into a voice satellite for your own Home As
 | 2. Download the integration with HACS, and restart Home Assistant | [![Open this repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=AndriesMuylaert&repository=ha-personal-assistant&category=integration) |
 | 3. Add the integration | [![Add the integration to Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=sm08p_assistant) |
 | 4. Optional: add the MCP server, to get buttons for your devices in the assistant | [![Add the MCP server](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=mcp_server) |
-| 5. Install the app on the tablet | [Download the APK](https://github.com/AndriesMuylaert/ha-personal-assistant/releases/latest/download/HA-Voice-Satellite.apk) |
+| 5. Install the app on the tablet | [Download the APK](https://github.com/AndriesMuylaert/ha-personal-assistant/raw/main/HA-Voice-Satellite.apk) |
 
 The steps are explained [below](#before-you-start-a-voice-assistant-in-home-assistant).
 
