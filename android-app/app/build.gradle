@@ -1,0 +1,45 @@
+plugins {
+    id "com.android.application"
+}
+
+android {
+    namespace "be.sm08p.assistant"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "be.sm08p.assistant"
+        minSdk 26
+        // Keep this at 29. From 30, Android wants extra declarations for the microphone that
+        // the build without Android Studio does not know.
+        targetSdk 29
+        versionCode 1
+        versionName "1.0.0"
+    }
+
+    def ownKey = file("../signing.p12")
+
+    signingConfigs {
+        shared {
+            storeFile ownKey
+            storeType "PKCS12"
+            storePassword "sm08p-assistant"
+            keyAlias "assistant"
+            keyPassword "sm08p-assistant"
+        }
+    }
+
+    buildTypes {
+        // Without your own key, Gradle falls back to the standard debug key.
+        debug { if (ownKey.exists()) signingConfig signingConfigs.shared }
+        release { signingConfig ownKey.exists() ? signingConfigs.shared : signingConfigs.debug }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        disable "ExpiredTargetSdkVersion"
+    }
+}

@@ -1,0 +1,15 @@
+{
+  "domain": "sm08p_assistant",
+  "name": "YC-SM08P Assistant",
+  "after_dependencies": ["mcp_server"],
+  "codeowners": ["@AndriesMuylaert"],
+  "config_flow": true,
+  "dependencies": ["assist_pipeline", "assist_satellite", "intent", "websocket_api"],
+  "documentation": "https://github.com/AndriesMuylaert/ha-personal-assistant",
+  "integration_type": "hub",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/AndriesMuylaert/ha-personal-assistant/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "1.0.0"
+}

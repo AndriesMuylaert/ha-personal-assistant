@@ -1,0 +1,12 @@
+__pycache__/
+.pytest_cache/
+.venv/
+.gradle/
+.idea/
+build/
+local.properties
+
+# Signing keys never belong in the repository.
+*.p12
+*.jks
+*.keystore

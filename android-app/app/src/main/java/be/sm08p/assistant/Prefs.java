@@ -1,0 +1,116 @@
+package be.sm08p.assistant;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import be.sm08p.assistant.core.Account;
+
+/** Everything the app remembers between restarts. */
+final class Prefs implements Account.Store {
+    /** The wake words in the app: file name in assets/wake, and what you say. */
+    static final String[][] WAKE_WORDS = {{"hey_jarvis", "Hey Jarvis"}, {"hey_home", "Hey Home"}};
+
+    final SharedPreferences prefs;
+
+    Prefs(Context context) {
+        prefs = context.getSharedPreferences("assistant", Context.MODE_PRIVATE);
+        if (!prefs.contains("id")) {
+            prefs.edit().putString("id", UUID.randomUUID().toString()).apply();
+        }
+    }
+
+    /** The login: address and tokens. */
+    @Override
+    public String get(String key) {
+        return prefs.getString("login_" + key, null);
+    }
+
+    @Override
+    public void put(String key, String value) {
+        prefs.edit().putString("login_" + key, value).commit();
+    }
+
+    String id() {
+        return prefs.getString("id", "");
+    }
+
+    String name() {
+        return prefs.getString("name", "SM08P tablet");
+    }
+
+    void setName(String name) {
+        prefs.edit().putString("name", name).apply();
+    }
+
+    boolean muted() {
+        return prefs.getBoolean("muted", false);
+    }
+
+    void setMuted(boolean muted) {
+        prefs.edit().putBoolean("muted", muted).apply();
+    }
+
+    int volume() {
+        return prefs.getInt("volume", 80);
+    }
+
+    void setVolume(int volume) {
+        prefs.edit().putInt("volume", volume).apply();
+    }
+
+    List<String> activeWakeWords() {
+        List<String> active = new ArrayList<String>();
+        for (String[] w : WAKE_WORDS) {
+            if (prefs.getBoolean("word_" + w[0], true)) {
+                active.add(w[0]);
+            }
+        }
+        return active;
+    }
+
+    void setActiveWakeWords(List<String> active) {
+        SharedPreferences.Editor edit = prefs.edit();
+        for (String[] w : WAKE_WORDS) {
+            edit.putBoolean("word_" + w[0], active.contains(w[0]));
+        }
+        edit.apply();
+    }
+
+    /** 0 is strict, 1 is normal, 2 is eager. */
+    int sensitivity() {
+        return prefs.getInt("sensitivity", 1);
+    }
+
+    void setSensitivity(int value) {
+        prefs.edit().putInt("sensitivity", value).apply();
+    }
+
+    boolean chime() {
+        return prefs.getBoolean("chime", true);
+    }
+
+    void setChime(boolean on) {
+        prefs.edit().putBoolean("chime", on).apply();
+    }
+
+    boolean button() {
+        return prefs.getBoolean("button", true);
+    }
+
+    void setButton(boolean on) {
+        prefs.edit().putBoolean("button", on).apply();
+    }
+
+    /** Access key of the SM08P LED Bridge app, or empty. */
+    String ledKey() {
+        return prefs.getString("led_key", "");
+    }
+
+    void setLedKey(String key) {
+        prefs.edit().putString("led_key", key).apply();
+    }
+}

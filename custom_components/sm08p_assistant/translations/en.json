@@ -1,0 +1,46 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "YC-SM08P Assistant",
+        "description": "There is nothing to fill in. After this, open the SM08P Assistant app on the tablet and log in to Home Assistant. The tablet then appears here by itself."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Already set up. One is enough for all your tablets."
+    }
+  },
+  "entity": {
+    "button": {
+      "listen": {
+        "name": "Start listening"
+      }
+    },
+    "number": {
+      "volume": {
+        "name": "Assistant volume"
+      }
+    },
+    "select": {
+      "assistant": {
+        "name": "Assistant for {wake_word}",
+        "state": {
+          "preferred": "Preferred"
+        }
+      },
+      "vad_sensitivity": {
+        "name": "Finished speaking detection",
+        "state": {
+          "default": "Default",
+          "aggressive": "Aggressive",
+          "relaxed": "Relaxed"
+        }
+      }
+    },
+    "switch": {
+      "mute": {
+        "name": "Microphone off"
+      }
+    }
+  }
+}

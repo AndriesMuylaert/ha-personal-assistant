@@ -1,0 +1,178 @@
+# YC-SM08P Assistant
+
+[![HACS](https://img.shields.io/badge/HACS-Custom-orange.svg?style=for-the-badge&logo=homeassistantcommunitystore&logoColor=white)](https://hacs.xyz/)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-Custom%20Integration-blue.svg?style=for-the-badge&logo=homeassistant&logoColor=white)](https://www.home-assistant.io/)
+
+> This project was made with the help of [Claude](https://claude.ai) from Anthropic.
+> It is not made or supported by Portworld (Sunworld), Google, Apple or the Home Assistant project. Use it at your own risk.
+
+Say **"Hey Jarvis"** or **"Hey Home"** to an SM08P wall tablet, and talk to your own Home Assistant. Light flows along the edges of the screen while it listens, and the answer appears on top of whatever the tablet was showing.
+
+| Listening | Opened by touch | Answer |
+|---|---|---|
+| ![Coloured light along the edges of the screen, a glowing orb and the word Listening](docs/listening.png) | ![Six devices that can be tapped, above the orb](docs/touch.png) | ![A card with the question and the answer, and below it the light that was switched on](docs/answer.png) |
+
+*These pictures are drawn by the app's own code with example data.*
+
+- **The wake words are recognised on the tablet.** Audio only goes to your Home Assistant after a wake word or a touch.
+- **Home Assistant does the thinking**, with the voice assistants you set up there: local ones, an AI model, or Home Assistant Cloud. Nothing else is needed.
+- **Each wake word can have its own assistant.** For example an AI model for "Hey Jarvis", and the fast built-in one for "Hey Home".
+- It asks back and keeps listening, shows the devices it switched, and can interrupt itself when you say the wake word again.
+- Timers, announcements, and questions from automations.
+- Type instead of talk, with the keyboard button.
+- Optional: the light bar of the tablet shows what the assistant does, through [SM08P LED Bridge](https://github.com/AndriesMuylaert/android-sm08p-controllable-led).
+
+There are two parts:
+
+| Part | What it does |
+|---|---|
+| **SM08P Assistant** (`SM08P-Assistant.apk`) | The app on the tablet. It works on its own with the basics. |
+| **YC-SM08P Assistant** (`custom_components/sm08p_assistant`) | The integration, installable with HACS. It makes the tablet a real voice satellite: timers, announcements, an assistant for each wake word, and settings in Home Assistant. |
+
+## Before you start: a voice assistant in Home Assistant
+
+You need Home Assistant 2026.2 or newer, with a voice assistant that can hear and speak. Look under **Settings > Voice assistants**: your assistant needs a **speech-to-text** and a **text-to-speech** engine. Without them, follow Home Assistant's guide for [a fully local assistant](https://www.home-assistant.io/voice_control/voice_remote_local_assistant/) or [Home Assistant Cloud](https://www.home-assistant.io/voice_control/voice_remote_cloud_assistant/).
+
+Then choose under **Expose** which devices the assistant may use.
+
+## 1. Install the integration
+
+With HACS:
+
+1. [![Open this repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=AndriesMuylaert&repository=ha-personal-assistant&category=integration)
+   Or in HACS, open the three-dot menu, choose **Custom repositories**, and add `https://github.com/AndriesMuylaert/ha-personal-assistant` with type **Integration**.
+2. Download **YC-SM08P Assistant** and restart Home Assistant.
+3. [![Add the integration to Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=sm08p_assistant)
+   Or go to **Settings > Devices & services > Add integration** and search for **YC-SM08P Assistant**. There is nothing to fill in.
+
+Without HACS: copy `custom_components/sm08p_assistant` into the `custom_components` folder next to your `configuration.yaml`, restart, and do step 3.
+
+## 2. Add the MCP server (optional)
+
+[![Add the MCP server](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=mcp_server)
+
+Home Assistant's own **Model Context Protocol Server** gives the app the devices you exposed to the assistant. They appear when you open the assistant by touch, and a tap switches them. Talking works without it: an AI model that you connect in Home Assistant already gets the same tools directly.
+
+## 3. Install the app
+
+1. Copy [SM08P-Assistant.apk](SM08P-Assistant.apk) to the tablet and open it, or run `adb install SM08P-Assistant.apk`. Allow installing from this source if Android asks.
+2. Open **SM08P Assistant** and allow the microphone, showing on top of other apps, and running in the background. All three are needed.
+3. Log in to Home Assistant. The app looks for it on your network. A separate Home Assistant user without administrator rights is enough, and the safest choice for a tablet on the wall.
+4. Say "Hey Jarvis" or "Hey Home", then your question. Under **Wake words** you see whether it hears you, and you can make it stricter or more eager.
+
+The tablet appears in Home Assistant by itself. Repeat this for each tablet. After a reboot the app starts by itself.
+
+## 4. Use it
+
+| Do this | To |
+|---|---|
+| Say a wake word, or tap the round button | Start talking. You can drag the button anywhere. |
+| Tap the orb while you talk | End your sentence now. |
+| Tap outside the cards | Close the assistant. |
+| Say a wake word while it speaks | Interrupt it. |
+| Say a wake word while a timer rings | Stop the timer. |
+
+In Home Assistant you get these for each tablet (the exact names can differ on your system):
+
+| Entity | What it does |
+|---|---|
+| `assist_satellite.sm08p_tablet` | The satellite. Shows idle, listening, processing or responding. |
+| `select.sm08p_tablet_assistant_for_hey_jarvis` | The assistant for "Hey Jarvis". |
+| `select.sm08p_tablet_assistant_for_hey_home` | The assistant for "Hey Home". |
+| `select.sm08p_tablet_finished_speaking_detection` | How long a pause ends your sentence. |
+| `switch.sm08p_tablet_microphone_off` | Switches the microphone off. Only a touch on the tablet itself can then start it. |
+| `number.sm08p_tablet_assistant_volume` | How loud it speaks. |
+| `button.sm08p_tablet_start_listening` | Starts listening, for example from a motion sensor. |
+
+Example: ask a question, and act on the answer.
+
+```yaml
+alias: Ask to close the blinds
+triggers:
+  - trigger: sun
+    event: sunset
+actions:
+  - action: assist_satellite.ask_question
+    data:
+      entity_id: assist_satellite.sm08p_tablet
+      question: It is getting dark. Shall I close the blinds?
+      answers:
+        - id: "yes"
+          sentences:
+            - "yes [please]"
+            - "close them"
+            - "sure"
+    response_variable: answer
+  - if: "{{ answer.id == 'yes' }}"
+    then:
+      - action: cover.close_cover
+        target:
+          area_id: living_room
+```
+
+## The wake words
+
+Both are [microWakeWord](https://github.com/OHF-Voice/micro-wake-word) models, the same kind as in the Home Assistant Voice Preview Edition. The app runs them with its own small engine, without native libraries.
+
+- **Hey Jarvis** is the official model by Kevin Ahrendt.
+- **Hey Home** was trained for this project, because no such model existed. It learned only from computer voices, so expect it to be less accurate than "Hey Jarvis". It also reacts to longer phrases that start the same, like "Hey Home Assistant".
+
+Measured with the app's own engine, on computer voices in rooms with echo and noise:
+
+| | Hey Jarvis | Hey Home |
+|---|---|---|
+| Recognised, same speech engine as the training but new clips | 98% | 85% |
+| Recognised, speech engines that were not used to train Hey Home | 88% | 53% |
+| False alarms in 26 minutes of recorded speech by real people | 0 | 2 |
+
+Neither was measured with real people saying the wake words, or on the tablet. For "Hey Jarvis" the same engine only means the same kind of voices, because its exact training data is not known.
+
+If it reacts too often, make it stricter in the app, or switch "Hey Home" off there.
+
+To use your own model, replace a `.tflite` and `.json` pair in `android-app/app/src/main/assets/wake`, change the list in `Prefs.java`, and build the app. Models for ESPHome work, models for openWakeWord do not.
+
+## Problems
+
+- **The tablet has no screen for "Show on top of other apps".** Run `adb shell appops set be.sm08p.assistant SYSTEM_ALERT_WINDOW allow`.
+- **It does not react to the wake word.** Open the app and look at the bar under **Wake words** while you say it. If it says there is no sound, another app is using the microphone, or Android blocks it. Check the three permissions, and restart the tablet.
+- **"Home Assistant can't understand speech yet" or "can't speak yet".** The assistant misses a speech engine. See [Before you start](#before-you-start-a-voice-assistant-in-home-assistant).
+- **It understands you, but does nothing.** Expose the device under **Settings > Voice assistants > Expose**.
+- **No devices when you open it by touch.** Add the MCP server (step 2), and expose lights, switches, fans or covers. Locks and alarms are never shown there.
+- **The app cannot find Home Assistant.** Type the IP address, like `192.168.1.10`. Android 11 often cannot find names that end in `.local`.
+- **https gives an error.** Android does not accept a self-made certificate. Use the local http address, or a certificate from a known authority.
+- **It hears itself.** Lower the volume. The tablet has its speaker close to its microphone.
+
+## Privacy and safety
+
+- Before a wake word, audio stays in the memory of the tablet and is thrown away.
+- Your password goes only to Home Assistant. The app keeps a login token in its own storage. To end its access, choose **Log out**, or remove it in Home Assistant under your profile > **Security**.
+- With an `http://` address, everybody on your own network could in theory read along. That is the same for every app that uses this address.
+- Anyone who can talk to the tablet can use what you expose. Think twice about locks and garage doors.
+
+## Building the app
+
+The source is in `android-app`, in plain Java without libraries. Android only installs an update over the existing app if both are signed with the same key, so put the key as `signing.p12` in `android-app`. It is not in this repository, and must never be. To make a new key instead (you then have to uninstall the old app first):
+
+```
+keytool -genkeypair -keystore signing.p12 -storetype PKCS12 -storepass sm08p-assistant -alias assistant -keyalg RSA -keysize 3072 -validity 10950 -dname "CN=SM08P Assistant"
+```
+
+`build.sh` builds the APK on Ubuntu or Debian, and is how the included APK was made. The Gradle files are for Android Studio and have not been tested.
+
+## Running the tests
+
+The tests run the app's own code against a real Home Assistant, including the wake word engine against the official one. You need Python 3.14, a Java development kit and OpenSSL.
+
+```
+pip install -r requirements_test.txt
+python tests/requirements.py | xargs pip install
+pytest
+```
+
+`tests/preview/run.sh` draws the pictures in `docs`.
+
+## Credits
+
+- Wake word training and the "Hey Jarvis" model: [microWakeWord](https://github.com/OHF-Voice/micro-wake-word) and [its models](https://github.com/esphome/micro-wake-word-models), Apache 2.0.
+- Audio front end: ported from [TensorFlow](https://github.com/tensorflow/tflite-micro) (Apache 2.0) and [KISS FFT](https://github.com/mborgerding/kissfft) by Mark Borgerding (BSD 3-clause). See [NOTICE](NOTICE).
+- Voices used to train "Hey Home": [Piper Sample Generator](https://github.com/rhasspy/piper-sample-generator) (MIT). Background sounds: the ESC-10 part of [ESC-50](https://github.com/karolpiczak/ESC-50) by K. J. Piczak (CC BY).

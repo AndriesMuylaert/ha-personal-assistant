@@ -1,0 +1,993 @@
+package be.sm08p.assistant.core;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * One conversation after another: listens, asks Home Assistant, and shows and speaks the answer.
+ *
+ * With the integration installed, the tablet is a voice satellite in Home Assistant. Without it,
+ * the app starts the preferred assistant directly. Everything runs on one {@link Loop}, except
+ * {@link #wake} and {@link #audio}, which come from the microphone thread.
+ */
+public final class Assistant implements HaClient.Listener {
+    public enum Phase { HIDDEN, LISTENING, THINKING, SPEAKING, SHOWING }
+
+    /** What went wrong, for the screen. */
+    public enum Problem {
+        NONE, NOT_LOGGED_IN, NOT_CONNECTED, NO_SPEECH_TO_TEXT, NO_TEXT_TO_SPEECH, AGENT, OTHER
+    }
+
+    /** A kitchen timer. */
+    public static final class Timer {
+        public final String id;
+        public String name;
+        public int total;
+        public boolean ringing;
+        boolean active;
+        long endsAt;
+        int left;
+
+        Timer(String id) {
+            this.id = id;
+        }
+
+        public int secondsLeft() {
+            return active ? (int) Math.max(0, (endsAt - System.nanoTime() + 999_999_999L)
+                    / 1_000_000_000L) : left;
+        }
+    }
+
+    /** The parts that need Android. */
+    public interface Device {
+        /** The screen has to be drawn again. */
+        void changed();
+
+        /** A short sound: true when listening starts, false when it ends. */
+        void chime(boolean start);
+
+        /** Plays these addresses one after the other, then calls done. Replaces what played. */
+        void play(List<String> urls, Runnable done);
+
+        void stopPlaying();
+
+        void alarm(boolean on);
+
+        /** Home Assistant changed a setting. Null or -1 means no change. */
+        void settings(Boolean muted, int volume, List<String> wakeWords);
+
+        void log(String message);
+    }
+
+    /** What the integration wants to know about this tablet. */
+    public static final class Info {
+        public String id;
+        public String name;
+        public String version;
+        public List<String[]> wakeWords; // id and phrase
+        public List<String> active;
+        public boolean muted;
+        public int volume;
+    }
+
+    private static final int LINGER_MS = 6000;
+    private static final int LISTEN_LIMIT_MS = 20000;
+    private static final int THINK_LIMIT_MS = 90000;
+    private static final int RING_LIMIT_MS = 10 * 60000;
+
+    private final Account account;
+    private final Loop loop;
+    private final Device device;
+    private final HaClient client;
+    private final Mcp mcp;
+    private final ExecutorService background = Executors.newSingleThreadExecutor();
+    private final Object audioLock = new Object();
+
+    private Info info;
+    private boolean satellite;
+    private int run;
+    private int command;
+    private String conversation;
+    private String speechUrl;
+    private boolean speaking;
+    private boolean listenAgain;
+    private int announcement;
+    private int closing;
+    private long lastWake;
+
+    // Guarded by audioLock.
+    private boolean streaming;
+    private int handler;
+    private ByteArrayOutputStream early;
+    /** Calls of wake that are not handled yet. Until then, audio belongs to those. */
+    private int waking;
+
+    // What the screen shows. Only used on the loop.
+    public Phase phase = Phase.HIDDEN;
+    public Problem problem = Problem.NONE;
+    public String heard = "";
+    public String answer = "";
+    /** True while a keyboard is open, so the screen stays. */
+    public boolean typing;
+    public List<Tile> tiles = new ArrayList<Tile>();
+    public final List<Timer> timers = new ArrayList<Timer>();
+    public boolean mcpMissing;
+    /** Home Assistant no longer accepts the login. */
+    public boolean loggedOut;
+
+    public Assistant(Account account, Loop loop, Device device, Info info) {
+        this.account = account;
+        this.loop = loop;
+        this.device = device;
+        this.info = info;
+        client = new HaClient(account, loop, this);
+        mcp = new Mcp(account);
+    }
+
+    public void start() {
+        client.start();
+    }
+
+    public void stop() {
+        endAudio(false);
+        client.stop();
+        background.shutdownNow();
+    }
+
+    public boolean isConnected() {
+        return client.isConnected();
+    }
+
+    /** True when the HACS integration runs this tablet. */
+    public boolean isSatellite() {
+        return satellite;
+    }
+
+    // ---- Connection ----
+
+    @Override
+    public void onConnected(String version) {
+        if (problem == Problem.NOT_CONNECTED) {
+            problem = Problem.NONE;
+        }
+        register();
+        device.changed();
+    }
+
+    private void register() {
+        JSONArray words = new JSONArray();
+        for (String[] w : info.wakeWords) {
+            words.put(Account.json("id", w[0], "phrase", w[1]));
+        }
+        client.send(Account.json("type", "sm08p_assistant/connect", "tablet", info.id,
+                "name", info.name, "version", info.version, "wake_words", words,
+                "active_wake_words", new JSONArray(info.active), "muted", info.muted,
+                "volume", info.volume), new HaClient.Reply() {
+            @Override
+            void onResult(JSONObject result) {
+                satellite = true;
+                device.changed();
+            }
+
+            @Override
+            void onEvent(JSONObject event) {
+                fromHome(event);
+            }
+
+            @Override
+            void onError(String code, String message) {
+                satellite = false;
+                device.changed();
+                if (!code.equals("disconnected")) {
+                    registerLater(); // The integration can be added while the app runs.
+                }
+            }
+        });
+    }
+
+    private void registerLater() {
+        loop.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (!satellite && client.isConnected()) {
+                    register();
+                }
+            }
+        }, 30000);
+    }
+
+    @Override
+    public void onDisconnected(IOException reason) {
+        satellite = false;
+        timers.clear();
+        device.alarm(false);
+        if (reason instanceof Account.LoggedOutException) {
+            loggedOut = true;
+        }
+        if (announcement != 0 && phase == Phase.SPEAKING) {
+            announcement = 0;
+        }
+        device.changed();
+    }
+
+    /** Messages that the integration sends by itself. */
+    private void fromHome(JSONObject m) {
+        String type = m.optString("type");
+        if (type.equals("pipeline")) {
+            if (m.optInt("run") == run) {
+                pipeline(m.optJSONObject("event"));
+            }
+        } else if (type.equals("announce")) {
+            announce(m);
+        } else if (type.equals("timer")) {
+            timer(m.optString("event"), m.optJSONObject("timer"));
+        } else if (type.equals("listen")) {
+            if (!info.muted) { // Only a touch on the tablet itself may use the microphone then.
+                wake(null);
+            }
+        } else if (type.equals("settings")) {
+            List<String> words = null;
+            JSONArray active = m.optJSONArray("active_wake_words");
+            if (active != null) {
+                words = new ArrayList<String>();
+                for (int i = 0; i < active.length(); i++) {
+                    words.add(active.optString(i));
+                }
+                info.active = words;
+            }
+            Boolean muted = m.has("muted") ? m.optBoolean("muted") : null;
+            info.muted = muted == null ? info.muted : muted;
+            info.volume = m.optInt("volume", info.volume);
+            device.settings(muted, m.optInt("volume", -1), words);
+        } else if (type.equals("bye")) {
+            satellite = false;
+            registerLater();
+            device.changed();
+        }
+    }
+
+    private void report(Object... pairs) {
+        if (satellite) {
+            JSONObject m = Account.json(pairs);
+            Account.put(m, "type", "sm08p_assistant/report");
+            Account.put(m, "tablet", info.id);
+            client.send(m, null);
+        }
+    }
+
+    /** The user changed a setting on the tablet. */
+    public void settingsChanged(boolean muted, int volume, List<String> wakeWords) {
+        info.muted = muted;
+        info.volume = volume;
+        info.active = wakeWords;
+        report("muted", muted, "volume", volume, "active_wake_words", new JSONArray(wakeWords));
+    }
+
+    // ---- Listening ----
+
+    /** Starts listening. Null means a button instead of a wake word. Any thread. */
+    public void wake(final String phrase) {
+        synchronized (audioLock) {
+            streaming = true; // Keep what is said from now on, also before the line is open.
+            waking++;
+            handler = 0;
+            early = new ByteArrayOutputStream();
+        }
+        loop.post(new Runnable() {
+            @Override
+            public void run() {
+                synchronized (audioLock) {
+                    waking--;
+                }
+                boolean ringing = stopAlarm();
+                if (ringing && phrase != null) {
+                    endAudio(false); // A wake word during an alarm only stops the alarm.
+                    return;
+                }
+                interrupt(satellite); // A new run replaces the old one there.
+                conversation = null;
+                listen(phrase);
+            }
+        });
+    }
+
+    private void listen(String heardPhrase) {
+        // Home Assistant ignores the same wake word twice within seconds, because two devices can
+        // hear it. Here it means that the user starts again, so leave it out the second time.
+        long now = System.nanoTime();
+        boolean again = lastWake != 0 && now - lastWake < 5_000_000_000L;
+        lastWake = heardPhrase == null ? lastWake : now;
+        final String phrase = again ? null : heardPhrase;
+        final int mine = begin(Phase.LISTENING);
+        if (!ready()) {
+            return;
+        }
+        device.chime(true);
+        limit(mine, LISTEN_LIMIT_MS, Phase.LISTENING);
+        if (satellite) {
+            client.send(Account.json("type", "sm08p_assistant/run", "tablet", info.id, "run", mine,
+                    "wake_word", phrase == null ? JSONObject.NULL : phrase), new HaClient.Reply() {
+                @Override
+                void onResult(JSONObject result) {
+                    if (mine == run) {
+                        openAudio(result.optInt("handler"));
+                    }
+                }
+
+                @Override
+                void onError(String code, String message) {
+                    failed(mine, code, message);
+                }
+            });
+        } else {
+            JSONObject input = Account.json("sample_rate", 16000);
+            if (phrase != null) {
+                Account.put(input, "wake_word_phrase", phrase);
+            }
+            direct(mine, "stt", input, null, null);
+        }
+    }
+
+    /** Runs an assistant without the integration. */
+    private void direct(int mine, String stage, JSONObject input, String pipeline,
+            String deviceId) {
+        direct(mine, stage, input, pipeline, deviceId, true);
+    }
+
+    private void direct(final int mine, final String stage, final JSONObject input,
+            final String pipeline, final String deviceId, final boolean voice) {
+        JSONObject m = Account.json("type", "assist_pipeline/run", "start_stage", stage,
+                "end_stage", voice ? "tts" : "intent", "input", input);
+        if (conversation != null) {
+            Account.put(m, "conversation_id", conversation);
+        }
+        if (pipeline != null) {
+            Account.put(m, "pipeline", pipeline);
+        }
+        if (deviceId != null) {
+            Account.put(m, "device_id", deviceId);
+        }
+        command = client.send(m, new HaClient.Reply() {
+            @Override
+            void onEvent(JSONObject event) {
+                if (mine == run) {
+                    pipeline(event);
+                }
+            }
+
+            @Override
+            void onError(String code, String message) {
+                if (voice && mine == run && stage.equals("intent") && client.isConnected()) {
+                    // Refused before it started: most likely it has no voice.
+                    direct(mine, stage, input, pipeline, deviceId, false);
+                    return;
+                }
+                failed(mine, code, message);
+            }
+        });
+    }
+
+    /** Microphone audio, 16 kHz. Any thread. Ignored while not listening. */
+    public void audio(short[] samples, int count) {
+        byte[] bytes = new byte[count * 2];
+        for (int i = 0; i < count; i++) {
+            bytes[2 * i] = (byte) samples[i];
+            bytes[2 * i + 1] = (byte) (samples[i] >> 8);
+        }
+        synchronized (audioLock) {
+            if (!streaming) {
+                return;
+            }
+            if (handler > 0) {
+                client.sendBinary(handler, bytes);
+            } else if (early.size() < 320000) {
+                early.write(bytes, 0, bytes.length);
+            }
+        }
+    }
+
+    private void openAudio(int number) {
+        synchronized (audioLock) {
+            if (waking > 0) {
+                return;
+            }
+            handler = number;
+            if (early.size() > 0) {
+                client.sendBinary(number, early.toByteArray());
+            }
+            if (!streaming) {
+                client.sendBinary(number, new byte[0]); // Already finished.
+            }
+            early = new ByteArrayOutputStream();
+        }
+    }
+
+    private void endAudio(boolean tell) {
+        synchronized (audioLock) {
+            if (streaming && tell && handler > 0) {
+                client.sendBinary(handler, new byte[0]);
+            }
+            streaming = false;
+        }
+    }
+
+    /** The user typed or chose a sentence instead of saying it. */
+    public void ask(final String text) {
+        interrupt();
+        final int mine = begin(Phase.THINKING);
+        heard = text;
+        if (!ready()) {
+            return;
+        }
+        limit(mine, THINK_LIMIT_MS, Phase.THINKING);
+        final JSONObject input = Account.json("text", text);
+        if (!satellite) {
+            direct(mine, "intent", input, null, null);
+            return;
+        }
+        client.send(Account.json("type", "sm08p_assistant/pipeline", "tablet", info.id),
+                new HaClient.Reply() {
+            @Override
+            void onResult(JSONObject r) {
+                if (mine == run) {
+                    direct(mine, "intent", input,
+                            r.isNull("pipeline") ? null : r.optString("pipeline"),
+                            r.isNull("device") ? null : r.optString("device"));
+                }
+            }
+
+            @Override
+            void onError(String code, String message) {
+                failed(mine, code, message);
+            }
+        });
+    }
+
+    /** Ends listening now, for when the user taps while talking. */
+    public void finishSentence() {
+        if (phase == Phase.LISTENING) {
+            endAudio(true);
+            phase = Phase.THINKING;
+            limit(run, THINK_LIMIT_MS, Phase.THINKING);
+            device.changed();
+        }
+    }
+
+    // ---- The assistant in Home Assistant ----
+
+    private void pipeline(JSONObject event) {
+        String type = event.optString("type");
+        JSONObject data = event.optJSONObject("data");
+        data = data == null ? new JSONObject() : data;
+        if (type.equals("run-start")) {
+            JSONObject tts = data.optJSONObject("tts_output");
+            speechUrl = tts == null ? null : tts.optString("url", null);
+            JSONObject runner = data.optJSONObject("runner_data");
+            if (!satellite && runner != null && !runner.isNull("stt_binary_handler_id")) {
+                openAudio(runner.optInt("stt_binary_handler_id"));
+            }
+        } else if (type.equals("stt-vad-end")) {
+            stopListening();
+        } else if (type.equals("stt-end")) {
+            stopListening();
+            JSONObject output = data.optJSONObject("stt_output");
+            heard = output == null ? "" : output.optString("text").trim();
+        } else if (type.equals("intent-start")) {
+            answer = "";
+        } else if (type.equals("intent-progress")) {
+            JSONObject delta = data.optJSONObject("chat_log_delta");
+            if (delta != null && "assistant".equals(delta.optString("role"))) {
+                answer = ""; // A new message, for example after using a tool.
+            }
+            if (delta != null && !delta.isNull("content") && !delta.has("tool_call_id")) {
+                answer += delta.optString("content");
+            }
+            if (data.optBoolean("tts_start_streaming")) {
+                speak(speechUrl);
+            }
+        } else if (type.equals("intent-end")) {
+            intentEnd(data.optJSONObject("intent_output"));
+        } else if (type.equals("tts-end")) {
+            JSONObject output = data.optJSONObject("tts_output");
+            speak(output == null ? speechUrl : output.optString("url"));
+        } else if (type.equals("error")) {
+            failed(run, data.optString("code"), data.optString("message"));
+        } else if (type.equals("run-end")) {
+            stopListening();
+            if (!speaking && phase == Phase.THINKING) {
+                finished(); // An assistant without a voice.
+            }
+        }
+        device.changed();
+    }
+
+    private void stopListening() {
+        endAudio(false);
+        if (phase == Phase.LISTENING) {
+            device.chime(false);
+            phase = Phase.THINKING;
+            limit(run, THINK_LIMIT_MS, Phase.THINKING);
+        }
+    }
+
+    private void intentEnd(JSONObject output) {
+        if (output == null) {
+            return;
+        }
+        listenAgain = output.optBoolean("continue_conversation");
+        conversation = output.optString("conversation_id", null);
+        JSONObject response = output.optJSONObject("response");
+        if (response == null) {
+            return;
+        }
+        JSONObject speech = response.optJSONObject("speech");
+        JSONObject plain = speech == null ? null : speech.optJSONObject("plain");
+        if (plain != null && !plain.optString("speech").isEmpty()) {
+            answer = plain.optString("speech");
+        }
+        JSONObject data = response.optJSONObject("data");
+        JSONArray success = data == null ? null : data.optJSONArray("success");
+        if (success != null && success.length() > 0) {
+            loadTiles(success);
+        }
+    }
+
+    private void speak(String url) {
+        if (url == null || speaking) {
+            return;
+        }
+        speaking = true;
+        phase = Phase.SPEAKING;
+        final int mine = run;
+        device.play(Collections.singletonList(absolute(url)), new Runnable() {
+            @Override
+            public void run() {
+                if (mine == run) {
+                    report("played", true);
+                    finished();
+                }
+            }
+        });
+    }
+
+    /**
+     * Home Assistant can send its own name for itself, like homeassistant.local. Android 11 cannot
+     * always find that, so its own files are fetched from the address that is known to work.
+     */
+    String absolute(String url) {
+        URI uri = URI.create(url);
+        String path = uri.getRawPath() == null ? "" : uri.getRawPath();
+        boolean own = uri.getHost() == null || path.startsWith("/api/") || path.startsWith("/media/")
+                || path.startsWith("/local/");
+        if (!own) {
+            return url;
+        }
+        return account.url() + path + (uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery());
+    }
+
+    private void finished() {
+        speaking = false;
+        if (listenAgain) {
+            listenAgain = false;
+            synchronized (audioLock) {
+                streaming = true;
+                handler = 0;
+                early = new ByteArrayOutputStream();
+            }
+            listen(null);
+            return;
+        }
+        phase = Phase.SHOWING;
+        closeLater();
+        device.changed();
+    }
+
+    private void failed(int which, String code, String message) {
+        if (which != run) {
+            return;
+        }
+        device.log(code + ": " + message);
+        endAudio(false);
+        if (code.equals("stt-no-text-recognized") || code.equals("wake-word-timeout")
+                || code.equals("duplicate_wake_up_detected")) {
+            close(); // Nobody spoke, or another device answers.
+            return;
+        }
+        if (code.equals("disconnected")) {
+            problem = Problem.NOT_CONNECTED;
+        } else if (code.startsWith("stt") || message.contains("speech-to-text")) {
+            problem = Problem.NO_SPEECH_TO_TEXT;
+        } else if (code.startsWith("tts") || message.contains("text-to-speech")) {
+            problem = Problem.NO_TEXT_TO_SPEECH;
+        } else if (code.startsWith("intent")) {
+            problem = Problem.AGENT;
+        } else {
+            problem = Problem.OTHER;
+        }
+        listenAgain = false;
+        if (!speaking) {
+            phase = Phase.SHOWING;
+            closeLater();
+        }
+        device.changed();
+    }
+
+    // ---- Announcements and timers ----
+
+    private void announce(JSONObject m) {
+        interrupt();
+        final int mine = begin(Phase.SPEAKING);
+        speaking = true;
+        final boolean refused = m.optBoolean("listen") && info.muted;
+        listenAgain = m.optBoolean("listen") && !refused;
+        answer = m.optString("text");
+        announcement = m.optInt("announcement");
+        List<String> urls = new ArrayList<String>();
+        if (!m.isNull("before")) {
+            urls.add(absolute(m.optString("before")));
+        }
+        urls.add(absolute(m.optString("url")));
+        device.play(urls, new Runnable() {
+            @Override
+            public void run() {
+                if (mine == run) {
+                    announced();
+                    if (refused) {
+                        report("cancelled", true);
+                    }
+                    finished();
+                }
+            }
+        });
+        device.changed();
+    }
+
+    private void announced() {
+        if (announcement != 0) {
+            report("announced", announcement);
+            announcement = 0;
+        }
+    }
+
+    private void timer(String event, JSONObject t) {
+        final Timer timer = find(t.optString("id"));
+        if (event.equals("cancelled")) {
+            timers.remove(timer);
+        } else {
+            timer.name = t.isNull("name") ? "" : t.optString("name");
+            timer.total = Math.max(1, t.optInt("total"));
+            timer.left = t.optInt("seconds_left");
+            timer.active = t.optBoolean("active");
+            timer.endsAt = System.nanoTime() + timer.left * 1_000_000_000L;
+            if (event.equals("finished")) {
+                timer.ringing = true;
+                device.alarm(true);
+                loop.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (timers.contains(timer)) {
+                            stopAlarm();
+                        }
+                    }
+                }, RING_LIMIT_MS);
+            }
+        }
+        device.changed();
+    }
+
+    private Timer find(String id) {
+        for (Timer t : timers) {
+            if (t.id.equals(id)) {
+                return t;
+            }
+        }
+        Timer t = new Timer(id);
+        timers.add(t);
+        return t;
+    }
+
+    public boolean isRinging() {
+        for (Timer t : timers) {
+            if (t.ringing) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Returns true if something was ringing. */
+    public boolean stopAlarm() {
+        boolean ringing = false;
+        for (Timer t : new ArrayList<Timer>(timers)) {
+            if (t.ringing) {
+                timers.remove(t);
+                ringing = true;
+            }
+        }
+        device.alarm(false);
+        device.changed();
+        return ringing;
+    }
+
+    // ---- Devices on the screen ----
+
+    /** Opens the assistant by touch: it listens, and shows devices to tap. */
+    public void open() {
+        wake(null);
+        loop.post(new Runnable() {
+            @Override
+            public void run() {
+                loadHome();
+            }
+        });
+    }
+
+    private void loadHome() {
+        if (!client.isConnected()) {
+            return;
+        }
+        final int mine = run;
+        background.execute(new Runnable() {
+            @Override
+            public void run() {
+                List<Tile> all = new ArrayList<Tile>();
+                boolean missing = false;
+                try {
+                    for (Tile t : mcp.tiles()) {
+                        if (t.canToggle()) {
+                            all.add(t);
+                        }
+                    }
+                } catch (Mcp.NotInstalledException e) {
+                    missing = true;
+                } catch (IOException ignored) {
+                    // Shown without devices.
+                }
+                Collections.sort(all, new Comparator<Tile>() {
+                    @Override
+                    public int compare(Tile a, Tile b) {
+                        return (b.isOn() ? 1 : 0) - (a.isOn() ? 1 : 0);
+                    }
+                });
+                showTiles(mine, all.subList(0, Math.min(6, all.size())), missing);
+            }
+        });
+    }
+
+    private void loadTiles(final JSONArray success) {
+        final int mine = run;
+        background.execute(new Runnable() {
+            @Override
+            public void run() {
+                List<Tile> found = new ArrayList<Tile>();
+                for (int i = 0; i < success.length() && found.size() < 6; i++) {
+                    JSONObject s = success.optJSONObject(i);
+                    if (s == null || !"entity".equals(s.optString("type"))) {
+                        continue;
+                    }
+                    String id = s.optString("id");
+                    try {
+                        JSONObject state = Http.get(account.url() + "/api/states/" + id,
+                                account.accessToken());
+                        found.add(new Tile(s.optString("name", id), id.substring(0, id.indexOf('.')),
+                                describe(state), id));
+                    } catch (IOException ignored) {
+                        // Not visible for this user.
+                    }
+                }
+                showTiles(mine, found, false);
+            }
+        });
+    }
+
+    private static String describe(JSONObject state) {
+        JSONObject attributes = state.optJSONObject("attributes");
+        String unit = attributes == null ? "" : attributes.optString("unit_of_measurement");
+        return state.optString("state") + (unit.isEmpty() ? "" : " " + unit);
+    }
+
+    private void showTiles(final int mine, final List<Tile> found, final boolean missing) {
+        loop.post(new Runnable() {
+            @Override
+            public void run() {
+                mcpMissing = missing;
+                if (mine == run && phase != Phase.HIDDEN) {
+                    tiles = new ArrayList<Tile>(found);
+                    device.changed();
+                }
+            }
+        });
+    }
+
+    /** The user tapped a device. */
+    public void toggle(final Tile tile) {
+        if (!tile.canToggle() || tile.busy || !client.isConnected()) {
+            return;
+        }
+        final boolean on = !tile.isOn();
+        tile.busy = true;
+        if (phase == Phase.LISTENING) {
+            endAudio(true);
+            report("cancelled", true);
+            run++;
+            phase = Phase.SHOWING;
+        }
+        if (phase == Phase.SHOWING) {
+            closeLater();
+        }
+        device.changed();
+        if (tile.entityId != null) {
+            client.send(Account.json("type", "call_service", "domain", "homeassistant",
+                    "service", on ? "turn_on" : "turn_off",
+                    "target", Account.json("entity_id", tile.entityId)), new HaClient.Reply() {
+                @Override
+                void onResult(JSONObject result) {
+                    toggled(tile, on, true);
+                }
+
+                @Override
+                void onError(String code, String message) {
+                    toggled(tile, on, false);
+                }
+            });
+            return;
+        }
+        background.execute(new Runnable() {
+            @Override
+            public void run() {
+                boolean done = true;
+                try {
+                    mcp.turn(tile, on);
+                } catch (IOException e) {
+                    done = false;
+                    device.log("MCP: " + e.getMessage());
+                }
+                final boolean worked = done;
+                loop.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        toggled(tile, on, worked);
+                    }
+                });
+            }
+        });
+    }
+
+    private void toggled(Tile tile, boolean on, boolean worked) {
+        tile.busy = false;
+        if (worked) {
+            boolean cover = tile.domain.equals("cover");
+            tile.state = cover ? (on ? "open" : "closed") : (on ? "on" : "off");
+        }
+        device.changed();
+    }
+
+    // ---- Opening and closing ----
+
+    private int begin(Phase first) {
+        run++;
+        closing++;
+        phase = first;
+        problem = Problem.NONE;
+        heard = "";
+        answer = "";
+        speechUrl = null;
+        speaking = false;
+        listenAgain = false;
+        typing = false;
+        tiles = new ArrayList<Tile>();
+        device.changed();
+        return run;
+    }
+
+    private boolean ready() {
+        if (client.isConnected()) {
+            return true;
+        }
+        endAudio(false);
+        problem = account.loggedIn() && !loggedOut ? Problem.NOT_CONNECTED : Problem.NOT_LOGGED_IN;
+        phase = Phase.SHOWING;
+        closeLater();
+        device.changed();
+        return false;
+    }
+
+    private void interrupt() {
+        interrupt(false);
+    }
+
+    /** Ends what is going on, but leaves new audio alone. */
+    private void interrupt(boolean replaced) {
+        if (phase == Phase.HIDDEN) {
+            return;
+        }
+        device.stopPlaying();
+        boolean busy = phase != Phase.SHOWING;
+        if (announcement != 0) {
+            announced();
+        }
+        if (busy && !replaced) {
+            report("cancelled", true);
+        }
+        if (command != 0) {
+            client.forget(command);
+            if (busy) {
+                client.send(Account.json("type", "unsubscribe_events", "subscription", command), null);
+            }
+            command = 0;
+        }
+    }
+
+    /** Closes the assistant. */
+    public void close() {
+        endAudio(false);
+        interrupt();
+        conversation = null;
+        begin(Phase.HIDDEN);
+    }
+
+    /** Gives the user more time, for example while scrolling. */
+    public void touched() {
+        if (phase == Phase.SHOWING) {
+            closeLater();
+        }
+    }
+
+    public void setTyping(boolean on) {
+        if (on) {
+            // Stop listening, but keep the screen open.
+            endAudio(false);
+            interrupt();
+            begin(Phase.SHOWING);
+        }
+        typing = on;
+        if (!on) {
+            touched();
+        }
+        device.changed();
+    }
+
+    private void closeLater() {
+        final int mine = ++closing;
+        // Roughly the time it takes to read, when nobody reads it aloud.
+        int ms = LINGER_MS + Math.min(20000, answer.length() * 40);
+        loop.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (mine == closing && phase == Phase.SHOWING) {
+                    if (typing) {
+                        return;
+                    }
+                    close();
+                }
+            }
+        }, ms);
+    }
+
+    private void limit(final int mine, int ms, final Phase expected) {
+        loop.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (mine != run || phase != expected) {
+                    return;
+                }
+                if (expected == Phase.LISTENING) {
+                    finishSentence();
+                } else {
+                    interrupt();
+                    failed(mine, "timeout", "No answer in time");
+                }
+            }
+        }, ms);
+    }
+}

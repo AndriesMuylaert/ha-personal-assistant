@@ -1,0 +1,391 @@
+package be.sm08p.assistant;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.PixelFormat;
+import android.os.SystemClock;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.TextView;
+
+import be.sm08p.assistant.core.Assistant;
+import be.sm08p.assistant.core.Assistant.Phase;
+import be.sm08p.assistant.core.Tile;
+
+/** Shows the assistant on top of other apps, and the round button to open it. */
+final class Overlay {
+    /** WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, which the build SDK does not know. */
+    private static final int TYPE_OVERLAY = 2038;
+
+    private final Context context;
+    private final WindowManager windows;
+    private final Assistant assistant;
+    private final Microphone microphone;
+    private final Prefs prefs;
+    private Screen screen;
+    private View button;
+    private WindowManager.LayoutParams buttonPlace;
+
+    Overlay(Context context, Assistant assistant, Microphone microphone, Prefs prefs) {
+        this.context = context;
+        this.assistant = assistant;
+        this.microphone = microphone;
+        this.prefs = prefs;
+        windows = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+    }
+
+    static boolean allowed(Context context) {
+        return android.provider.Settings.canDrawOverlays(context);
+    }
+
+    /** Call after every change. */
+    void update() {
+        boolean open = assistant.phase != Phase.HIDDEN || assistant.isRinging();
+        if (!allowed(context)) {
+            return;
+        }
+        if (open && screen == null) {
+            screen = new Screen(context);
+            try {
+                windows.addView(screen, screenPlace(false));
+            } catch (WindowManager.BadTokenException e) {
+                screen = null;
+                return;
+            }
+        }
+        if (screen != null) {
+            screen.changed(open);
+        }
+        showButton(!open && prefs.button());
+    }
+
+    private static WindowManager.LayoutParams screenPlace(boolean typing) {
+        int flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+                | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+        if (!typing) {
+            flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+        }
+        WindowManager.LayoutParams p = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+                TYPE_OVERLAY, flags, PixelFormat.TRANSLUCENT);
+        p.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING;
+        return p;
+    }
+
+    private int dp(float value) {
+        return Math.round(value * context.getResources().getDisplayMetrics().density);
+    }
+
+    private void showButton(boolean show) {
+        if (!show) {
+            if (button != null) {
+                windows.removeView(button);
+                button = null;
+            }
+            return;
+        }
+        if (button != null) {
+            return;
+        }
+        buttonPlace = new WindowManager.LayoutParams(dp(56), dp(56), TYPE_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                PixelFormat.TRANSLUCENT);
+        buttonPlace.gravity = Gravity.BOTTOM | Gravity.RIGHT;
+        buttonPlace.x = prefs.prefs.getInt("button_x", dp(16));
+        buttonPlace.y = prefs.prefs.getInt("button_y", dp(16));
+        button = new RoundButton(context);
+        try {
+            windows.addView(button, buttonPlace);
+        } catch (WindowManager.BadTokenException e) {
+            button = null;
+        }
+    }
+
+    void remove() {
+        showButton(false);
+        if (screen != null) {
+            windows.removeView(screen);
+            screen = null;
+        }
+    }
+
+    /** The button. Drag it anywhere, tap it to talk. */
+    private final class RoundButton extends View {
+        private float downX;
+        private float downY;
+        private int startX;
+        private int startY;
+        private boolean moved;
+
+        RoundButton(Context context) {
+            super(context);
+            setBackgroundResource(R.drawable.orb);
+            setContentDescription("Talk to the assistant");
+            setAlpha(0.9f);
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downX = e.getRawX();
+                    downY = e.getRawY();
+                    startX = buttonPlace.x;
+                    startY = buttonPlace.y;
+                    moved = false;
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    float dx = e.getRawX() - downX;
+                    float dy = e.getRawY() - downY;
+                    moved |= Math.hypot(dx, dy) > ViewConfiguration.get(context).getScaledTouchSlop();
+                    if (moved) {
+                        buttonPlace.x = Math.max(0, startX - Math.round(dx));
+                        buttonPlace.y = Math.max(0, startY - Math.round(dy));
+                        windows.updateViewLayout(this, buttonPlace);
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    if (moved) {
+                        prefs.prefs.edit().putInt("button_x", buttonPlace.x)
+                                .putInt("button_y", buttonPlace.y).apply();
+                    } else {
+                        performClick();
+                    }
+                    return true;
+                default:
+                    return true;
+            }
+        }
+
+        @Override
+        public boolean performClick() {
+            super.performClick();
+            assistant.open();
+            return true;
+        }
+    }
+
+    /** The whole screen while the assistant is open. */
+    private final class Screen extends FrameLayout {
+        private final Painter painter = new Painter();
+        private final long born = SystemClock.uptimeMillis();
+        private boolean open = true;
+        private boolean removed;
+        private EditText input;
+        private float shown;
+        private float dark;
+        private float voice;
+        private long last = born;
+        private String scrolledAnswer = "";
+        private float downX;
+        private float downY;
+        private float downScroll;
+        private boolean dragging;
+
+        Screen(Context context) {
+            super(context);
+            setWillNotDraw(false);
+        }
+
+        void changed(boolean nowOpen) {
+            open = nowOpen;
+            if (!assistant.answer.startsWith(scrolledAnswer)) {
+                painter.scroll = 0;
+            }
+            scrolledAnswer = assistant.answer;
+            if (input != null && !assistant.typing) {
+                endTyping();
+            } else if (input == null && assistant.typing) {
+                startTyping();
+            }
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            long now = SystemClock.uptimeMillis();
+            float step = Math.min(0.1f, (now - last) / 1000f);
+            last = now;
+            shown = move(shown, open ? 1 : 0, step / 0.28f);
+            dark = move(dark, assistant.phase != Phase.HIDDEN ? 1 : 0, step / 0.28f);
+            float loud = assistant.phase == Phase.LISTENING ? microphone.level()
+                    : assistant.phase == Phase.SPEAKING
+                    ? 0.35f + 0.25f * (float) Math.sin((now - born) / 130.0)
+                            * (float) Math.sin((now - born) / 310.0) : 0;
+            voice += (loud - voice) * Math.min(1, step * 12);
+            float smooth = shown * shown * (3 - 2 * shown);
+            painter.draw(canvas, getWidth(), getHeight(), assistant, (now - born) / 1000f, smooth,
+                    dark, voice);
+            if (!open && shown <= 0) {
+                if (!removed) {
+                    removed = true;
+                    post(new Runnable() {
+                        @Override
+                        public void run() {
+                            close();
+                        }
+                    });
+                }
+                return;
+            }
+            // About 30 frames per second is smooth enough, and keeps the tablet cool.
+            postInvalidateDelayed(shown < 1 || dragging ? 0 : 33);
+        }
+
+        private float move(float from, float to, float by) {
+            return from < to ? Math.min(to, from + by) : Math.max(to, from - by);
+        }
+
+        private void close() {
+            if (screen != this) {
+                return;
+            }
+            if (open) { // Opened again in the meantime.
+                removed = false;
+                invalidate();
+                return;
+            }
+            windows.removeView(this);
+            screen = null;
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent e) {
+            float x = e.getX();
+            float y = e.getY();
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downX = x;
+                    downY = y;
+                    downScroll = painter.scroll;
+                    dragging = false;
+                    assistant.touched();
+                    break;
+                case MotionEvent.ACTION_MOVE:
+                    if (Math.hypot(x - downX, y - downY)
+                            > ViewConfiguration.get(context).getScaledTouchSlop()) {
+                        dragging = true;
+                    }
+                    if (dragging) {
+                        painter.scroll = Math.max(0, Math.min(painter.maxScroll,
+                                downScroll + downY - y));
+                        invalidate();
+                    }
+                    break;
+                case MotionEvent.ACTION_UP:
+                    if (!dragging) {
+                        tap(painter.at(x, y));
+                    }
+                    dragging = false;
+                    assistant.touched();
+                    break;
+                default:
+                    dragging = false;
+                    break;
+            }
+            return true;
+        }
+
+        private void tap(Painter.Target target) {
+            if (target == null) {
+                if (assistant.isRinging()) {
+                    assistant.stopAlarm();
+                }
+                if (assistant.phase != Phase.HIDDEN) {
+                    assistant.close();
+                }
+                return;
+            }
+            switch (target.kind) {
+                case ORB:
+                    if (assistant.phase == Phase.LISTENING) {
+                        assistant.finishSentence();
+                    } else {
+                        assistant.wake(null);
+                    }
+                    break;
+                case KEYBOARD:
+                    assistant.setTyping(!assistant.typing);
+                    break;
+                case TILE:
+                    assistant.toggle((Tile) target.item);
+                    break;
+                case STOP:
+                    assistant.stopAlarm();
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        private InputMethodManager keyboard() {
+            return (InputMethodManager) context.getSystemService(Context.INPUT_METHOD_SERVICE);
+        }
+
+        private void startTyping() {
+            windows.updateViewLayout(this, screenPlace(true));
+            input = new EditText(context) {
+                @Override
+                public boolean onKeyPreIme(int key, KeyEvent e) {
+                    if (key == KeyEvent.KEYCODE_BACK && e.getAction() == KeyEvent.ACTION_UP) {
+                        assistant.close();
+                        return true;
+                    }
+                    return super.onKeyPreIme(key, e);
+                }
+            };
+            input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+            // Without this, the keyboard covers the screen with its own field in landscape.
+            input.setImeOptions(EditorInfo.IME_ACTION_SEND | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+            input.setHint("Ask your home…");
+            input.setHintTextColor(0x99FFFFFF);
+            input.setTextColor(0xFFFFFFFF);
+            input.setTextSize(20);
+            input.setBackgroundResource(R.drawable.field);
+            input.setPadding(dp(22), dp(14), dp(22), dp(14));
+            input.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+                @Override
+                public boolean onEditorAction(TextView v, int action, KeyEvent e) {
+                    String text = v.getText().toString().trim();
+                    if (!text.isEmpty() && (e == null || e.getAction() == KeyEvent.ACTION_DOWN)) {
+                        assistant.ask(text);
+                    }
+                    return true;
+                }
+            });
+            LayoutParams place = new LayoutParams(
+                    Math.min(getResources().getDisplayMetrics().widthPixels - dp(40), dp(560)), LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP | Gravity.CENTER_HORIZONTAL); // The keyboard is at the bottom.
+            place.topMargin = dp(96);
+            addView(input, place);
+            input.requestFocus();
+            input.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (input != null) {
+                        keyboard().showSoftInput(input, 0);
+                    }
+                }
+            }, 200);
+        }
+
+        private void endTyping() {
+            keyboard().hideSoftInputFromWindow(getWindowToken(), 0);
+            removeView(input);
+            input = null;
+            windows.updateViewLayout(this, screenPlace(false));
+        }
+    }
+}
