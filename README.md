@@ -90,16 +90,6 @@ With HACS:
 
 Without HACS: copy `custom_components/voice_satellite_android` into the `custom_components` folder next to your `configuration.yaml`, restart, and do step 3.
 
-### If you used a test version
-
-Test versions from before this release had another internal name, `sm08p_assistant`. Home Assistant sees this one as a new integration. Do this once:
-
-1. In **Settings > Devices & services**, open the old integration and delete it.
-2. In HACS, remove the old version. Then add this repository again, download it, and restart Home Assistant.
-3. Add the integration again (step 3 above), and install the new app over the old one. The login in the app stays.
-
-The entities get the same names as before. Only the assistant that you chose for each wake word has to be chosen again.
-
 ## 2. Add the MCP server (optional)
 
 [![Add the MCP server](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=mcp_server)
