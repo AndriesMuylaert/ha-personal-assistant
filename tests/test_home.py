@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import date, timedelta
 import json
 
@@ -147,6 +148,36 @@ async def test_battery_and_price(hass: HomeAssistant, app, hass_access_token: st
     app.do("choices")
     lists = await app.until_key("choices")
     assert {"id": "sensor.mega_current_price", "n": "sensor.mega_current_price", "k": "price"} in lists["sensors"]
+
+
+async def test_sleeping_tesla(hass: HomeAssistant, app, hass_access_token: str) -> None:
+    """A car with a name of its own, which is asleep. And a Powerwall is not a car."""
+    assert await async_setup_component(hass, "config", {})
+    assert await async_setup_component(hass, "history", {})
+    registry = er.async_get(hass)
+    percent = {"unit_of_measurement": "%", "device_class": "battery"}
+    for name, before in (
+        ("bliksem_usable_battery_level", "62"), ("bliksem_battery_level", "64"), ("my_home_percentage_charged", "80")
+    ):
+        sensor = registry.async_get_or_create("sensor", "tesla_fleet", name, suggested_object_id=name)
+        hass.states.async_set(sensor.entity_id, before, percent | {"friendly_name": name.replace("_", " ")})
+    await async_wait_recording_done(hass)
+    hass.states.async_set("sensor.bliksem_battery_level", "unavailable", percent)
+    await async_wait_recording_done(hass)
+    await connect(hass, app, hass_access_token, satellite=False)
+    home(app)
+    seen = await snapshot(app, lambda h: "car" in h["energy"])
+    assert seen["energy"]["car"] == 64
+    assert seen["energy"].get("battery") in (None, 80)
+
+    hass.states.async_set("sensor.bliksem_battery_level", "70", percent)
+    await snapshot(app, lambda h: h["energy"]["car"] == 70)
+    hass.states.async_set("sensor.bliksem_battery_level", "unavailable", percent)
+    hass.states.async_set("sensor.my_home_percentage_charged", "81", percent)
+    await asyncio.sleep(1)
+    home(app, rings=["light"])
+    seen = await snapshot(app, lambda h: h["ready"] and "car" in h["energy"])
+    assert seen["energy"]["car"] == 70
 
 
 async def test_price_forms(hass: HomeAssistant, app, hass_access_token: str) -> None:

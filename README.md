@@ -239,6 +239,7 @@ To use your own model, replace a `.tflite` and `.json` pair in `android-app/app/
 - **It does not react to the wake word.** Open the app and look at the bar under **Wake words** while you say it. If it says there is no sound, another app is using the microphone, or Android blocks it. Check the three permissions, and restart the tablet.
 - **"Home Assistant can't understand speech yet" or "can't speak yet".** The assistant misses a speech engine. See [Before you start](#before-you-start-a-voice-assistant-in-home-assistant).
 - **It understands you, but does nothing.** Expose the device under **Settings > Voice assistants > Expose**.
+- **No car charge or another number in the energy view.** Choose the sensor in **Energy** in the app. A car that sleeps keeps its last known percentage of the past 10 days.
 - **No button after a spoken command.** Check in **MCP devices** in the app that the buttons are on, and the kind of the device too. A lamp behind a switch is a switch. If your AI assistant only answers with text, also add the MCP server (step 2) and expose the device.
 - **No devices when you open it by touch.** Add the MCP server (step 2), and expose the devices. Then check **MCP devices** in the app: only the kinds that are on there appear.
 - **The app cannot find Home Assistant.** Type the IP address, like `192.168.1.10`. Android 11 often cannot find names that end in `.local`.

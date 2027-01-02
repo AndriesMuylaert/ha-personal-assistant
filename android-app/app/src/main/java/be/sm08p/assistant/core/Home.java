@@ -49,6 +49,8 @@ public final class Home {
         String state;
         String type;
         String unit;
+        /** The integration it comes from. */
+        String platform = "";
         /** Has a price for each hour, and not the same all day. */
         boolean prices;
         double changed;
@@ -171,12 +173,34 @@ public final class Home {
                     e.changed = parseTime(s.optString("last_changed"));
                     entities.put(e.id, e);
                 }
-                done.run();
+                loadPlatforms(done);
             }
 
             @Override
             void onError(String code, String message) {
                 done.run();
+            }
+        });
+    }
+
+    private void loadPlatforms(final Runnable done) {
+        client.send(Account.json("type", "config/entity_registry/list_for_display"),
+                new HaClient.Reply() {
+            @Override
+            void onResult(JSONObject result) {
+                JSONArray list = result.optJSONArray("entities");
+                for (int i = 0; list != null && i < list.length(); i++) {
+                    Entity e = entities.get(list.optJSONObject(i).optString("ei"));
+                    if (e != null) {
+                        e.platform = list.optJSONObject(i).optString("pl");
+                    }
+                }
+                done.run();
+            }
+
+            @Override
+            void onError(String code, String message) {
+                done.run(); // Then only the names tell what something is.
             }
         });
     }
@@ -380,10 +404,39 @@ public final class Home {
             public void run() {
                 if (mine == round) {
                     subscribe(mine);
+                    loadLevels(mine);
                     loadStatistics(mine);
                 }
             }
         });
+    }
+
+    /** The last known charge, for a car that is asleep or a battery that is away. */
+    private void loadLevels(final int mine) {
+        for (String what : new String[] {"car", "battery"}) {
+            final String id = energy.get(what);
+            Entity e = id == null ? null : entities.get(id);
+            if (e == null || !missing(e.state)) {
+                continue;
+            }
+            client.send(Account.json("type", "history/history_during_period",
+                    "start_time", iso(System.currentTimeMillis() - 10 * DAY_MS),
+                    "entity_ids", new JSONArray().put(id), "significant_changes_only", false,
+                    "minimal_response", true, "no_attributes", true), new HaClient.Reply() {
+                @Override
+                void onResult(JSONObject result) {
+                    JSONArray states = result.optJSONArray(id);
+                    for (int i = states == null ? -1 : states.length() - 1; i >= 0; i--) {
+                        String state = states.optJSONObject(i).optString("s");
+                        if (mine == round && !values.containsKey(id) && !Double.isNaN(number(state))) {
+                            values.put(id, state);
+                            changed.run();
+                            return;
+                        }
+                    }
+                }
+            });
+        }
     }
 
     /** Starts from the Energy dashboard, and looks at the names for what is not in there. */
@@ -473,7 +526,7 @@ public final class Home {
         WORDS.put("forecast", "forecast|solcast|prognose|production_today|estimated.*today");
         WORDS.put("ev", "charger|wallbox|ev|laadpaal|evse|charging|lader|easee|zappi|ohme|openevse");
         WORDS.put("car", "car|ev|auto|vehicle|wagen|voiture|tesla|ioniq|kia|volvo|bmw|polestar");
-        WORDS.put("battery", "home_battery|house_battery|thuisbatterij|thuisaccu|batteries|luna|luna2000"
+        WORDS.put("battery", "home_battery|house_battery|percentage_charged|thuisbatterij|thuisaccu|batteries|luna|luna2000"
                 + "|powerwall|byd|pylontech|sonnen|solar_battery|battery_soc|state_of_capacity"
                 + "|state_of_charge|battery_level|huawei|emma|ess|storage");
         WORDS.put("price", "price|prijs|tarief|tariff|nord_pool|nordpool|epex|entsoe|tibber|electricity"
@@ -504,18 +557,44 @@ public final class Home {
                 + "|apparent|phone|tablet|remaining|hour).*") ? 0 : score;
     }
 
+    /** Integrations for cars. Their sensors have the name that the owner gave the car. */
+    private static final String CARS = "tesla_fleet|teslemetry|tessie|tesla_custom|tesla|bmw_connected_drive"
+            + "|cardata|volvo.*|polestar.*|renault|dacia|kia_uvo|hyundai.*|mercedes.*|mbapi2020|audiconnect"
+            + "|volkswag.*|vw_.*|weconnect.*|skoda.*|myskoda|cupra.*|seat.*|nissan.*|fordpass|ford.*|subaru"
+            + "|mazda.*|toyota.*|psa.*|stellantis.*|fiat.*|smartcar|smart_hashtag.*|mg_saic|saic.*|byd_vehicle"
+            + "|porsche.*|jlr.*|ovms|rivian|lucid|xpeng.*|opel.*|peugeot.*";
+
+    /** The battery of a car, and not the one at home that the same integration can have too. */
+    private static boolean isCar(Entity e) {
+        return e.platform.matches(CARS)
+                && !(e.id + e.name).toLowerCase(Locale.ROOT)
+                        .matches(".*(percentage.charged|powerwall|energy.site|reserve).*");
+    }
+
+    private static boolean isBattery(Entity e) {
+        return e.unit.equals("%") && (e.type.equals("battery") || e.type.isEmpty()
+                && (e.id + " " + e.name).toLowerCase(Locale.ROOT).matches(
+                        ".*(batter|accu([^rw]|$)|state.of.c|(^|[ ._])soc([ ._]|$)|charge.?level|laadniveau).*"));
+    }
+
     private String guess(String what) {
         String best = "";
         int most = 0;
         for (Entity e : entities.values()) {
             boolean fits = what.equals("price") ? isPrice(e)
-                    : what.equals("car") || what.equals("battery") ? e.type.equals("battery") && e.unit.equals("%")
+                    : what.equals("car") || what.equals("battery") ? isBattery(e)
                     : what.equals("forecast") ? e.unit.equals("kWh")
                     : e.type.equals("power") || e.unit.equals("W") || e.unit.equals("kW");
             if (!e.domain.equals("sensor") || !fits) {
                 continue;
             }
             int score = score(e.id + " " + e.name, what);
+            if (what.equals("battery") && isCar(e)) {
+                continue;
+            } else if (what.equals("car") && isCar(e)) {
+                String name = e.id + " " + e.name.toLowerCase(Locale.ROOT);
+                score += 10 - (name.matches(".*(usable|limit|target|min|max|arrival|12v|key|fob).*") ? 5 : 0);
+            }
             if (score > 0 && what.equals("price") && (e.prices || isNordPool(e.id))) {
                 score += 10;
             }
@@ -790,7 +869,9 @@ public final class Home {
         }
         JSONObject attributes = now.optJSONObject("a");
         if (energy.containsValue(id)) {
-            if (now.has("s")) {
+            // A car that sleeps is often unavailable. Then the last known level still counts.
+            boolean level = id.equals(energy.get("car")) || id.equals(energy.get("battery"));
+            if (now.has("s") && !(level && missing(now.optString("s")))) {
                 values.put(id, now.optString("s"));
             }
             if (attributes != null && attributes.has("unit_of_measurement")) {
@@ -990,7 +1071,7 @@ public final class Home {
                         sensors.put(Account.json("id", e.id, "n", e.name, "k", "energy"));
                     } else if (isPrice(e)) {
                         sensors.put(Account.json("id", e.id, "n", e.name, "k", "price"));
-                    } else if (e.domain.equals("sensor") && e.type.equals("battery")) {
+                    } else if (e.domain.equals("sensor") && isBattery(e)) {
                         sensors.put(Account.json("id", e.id, "n", e.name, "k", "battery"));
                     }
                 }
