@@ -1,6 +1,7 @@
 package be.sm08p.assistant;
 
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Canvas;
 import android.graphics.PixelFormat;
 import android.os.Handler;
@@ -19,6 +20,9 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import be.sm08p.assistant.core.Assistant;
 import be.sm08p.assistant.core.Assistant.Phase;
 import be.sm08p.assistant.core.Tile;
@@ -32,8 +36,11 @@ final class Overlay {
     private final WindowManager windows;
     private final Assistant assistant;
     private final Microphone microphone;
+    private final Sound sound;
     private final Prefs prefs;
     private Screen screen;
+    /** The closed screen of the avatar. Android keeps it ready, so that she is there at once. */
+    private Screen parked;
     private View button;
     private WindowManager.LayoutParams buttonPlace;
     private final Handler handler = new Handler();
@@ -46,7 +53,7 @@ final class Overlay {
         @Override
         public void run() {
             PowerManager power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
-            if (avatar == null || MainActivity.visible || !power.isInteractive()
+            if (avatar == null || MainActivity.busy() || !power.isInteractive()
                     || assistant.phase != Phase.HIDDEN) {
                 waitForSaver();
                 return;
@@ -56,7 +63,8 @@ final class Overlay {
         }
     };
 
-    Overlay(Context context, Assistant assistant, Microphone microphone, Prefs prefs) {
+    Overlay(Context context, Assistant assistant, Microphone microphone, Sound sound, Prefs prefs) {
+        this.sound = sound;
         this.context = context;
         this.assistant = assistant;
         this.microphone = microphone;
@@ -72,7 +80,7 @@ final class Overlay {
     void settingsChanged() {
         boolean wanted = prefs.avatar() && Avatar.problem.isEmpty();
         if (wanted && avatar == null) {
-            avatar = new Avatar(context, assistant, microphone, prefs, new Avatar.Listener() {
+            avatar = new Avatar(context, assistant, microphone, sound, prefs, new Avatar.Listener() {
                 @Override
                 public void tapped(String what, int index) {
                     touched(what, index);
@@ -104,6 +112,11 @@ final class Overlay {
 
     private void closeScreen() {
         saver = false;
+        if (parked != null) {
+            parked.removeAllViews();
+            windows.removeView(parked);
+            parked = null;
+        }
         if (screen != null) {
             Screen old = screen;
             screen = null;
@@ -154,7 +167,27 @@ final class Overlay {
 
     /** A touch on the page of the avatar. */
     private void touched(String what, int index) {
-        if (what.equals("touched")) {
+        if (what.equals("settings")) {
+            if (assistant.phase != Phase.HIDDEN) {
+                assistant.close();
+            }
+            saver = false;
+            MainActivity.coming(); // She makes room before it is there.
+            context.startActivity(new Intent(context, MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            update();
+        } else if (what.equals("keep")) {
+            JSONObject ui = prefs.ui();
+            try {
+                ui.put("keep", !ui.optBoolean("keep"));
+            } catch (JSONException e) {
+                throw new IllegalStateException(e);
+            }
+            prefs.setUi(ui);
+            saver = false;
+            waitForSaver();
+            update();
+        } else if (what.equals("touched")) {
             assistant.touched();
         } else if (what.equals("stop")) {
             assistant.stopAlarm();
@@ -202,9 +235,15 @@ final class Overlay {
             saver = false;
             waitForSaver();
         }
-        boolean open = busy || saver;
+        boolean keep = avatar != null && prefs.ui().optBoolean("keep") && !MainActivity.busy();
+        boolean open = busy || saver || keep;
         if (!allowed(context)) {
             return;
+        }
+        if (open && screen == null && parked != null) {
+            screen = parked;
+            parked = null;
+            screen.again();
         }
         if (open && screen == null) {
             screen = new Screen(context);
@@ -219,7 +258,7 @@ final class Overlay {
             screen.changed(open);
         }
         if (avatar != null) {
-            avatar.show(screen != null, saver);
+            avatar.show(screen != null, saver || keep);
         }
         showButton(!open && prefs.button());
     }
@@ -338,7 +377,7 @@ final class Overlay {
     /** The whole screen while the assistant is open. */
     private final class Screen extends FrameLayout {
         private final Painter painter = new Painter();
-        private final long born = SystemClock.uptimeMillis();
+        private long born = SystemClock.uptimeMillis();
         private boolean open = true;
         private boolean removed;
         private EditText input;
@@ -364,6 +403,17 @@ final class Overlay {
             }
         }
 
+        /** Opens it once more. */
+        void again() {
+            born = SystemClock.uptimeMillis();
+            last = born;
+            shown = 0;
+            open = true;
+            removed = false;
+            page.setAlpha(0);
+            setVisibility(VISIBLE);
+        }
+
         void changed(boolean nowOpen) {
             open = nowOpen;
             if (!assistant.answer.startsWith(scrolledAnswer)) {
@@ -383,7 +433,7 @@ final class Overlay {
             long now = SystemClock.uptimeMillis();
             float step = Math.min(0.1f, (now - last) / 1000f);
             last = now;
-            shown = move(shown, open ? 1 : 0, step / 0.28f);
+            shown = move(shown, open ? 1 : 0, step / (page == null ? 0.28f : 0.14f));
             dark = move(dark, assistant.phase != Phase.HIDDEN ? 1 : 0, step / 0.28f);
             float loud = assistant.phase == Phase.LISTENING ? microphone.level()
                     : assistant.phase == Phase.SPEAKING
@@ -428,9 +478,13 @@ final class Overlay {
                 invalidate();
                 return;
             }
-            removeAllViews(); // The avatar stays loaded for the next time.
-            windows.removeView(this);
             screen = null;
+            if (page == null) {
+                windows.removeView(this);
+                return;
+            }
+            setVisibility(GONE); // Then it also no longer keeps the tablet awake.
+            parked = this;
             if (avatar != null) {
                 avatar.show(false, false);
             }

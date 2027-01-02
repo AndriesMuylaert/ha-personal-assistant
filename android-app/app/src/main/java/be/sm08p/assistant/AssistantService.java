@@ -132,7 +132,7 @@ public class AssistantService extends Service {
         info.volume = prefs.volume();
         Account account = new Account(prefs);
         assistant = new Assistant(account, new MainLoop(), new Device(), info);
-        overlay = new Overlay(this, assistant, microphone, prefs);
+        overlay = new Overlay(this, assistant, microphone, sound, prefs);
         if (account.loggedIn()) {
             assistant.start();
         }
@@ -165,6 +165,16 @@ public class AssistantService extends Service {
         led.setColors(prefs.ui().optJSONObject("ledc"));
         applyLook();
         refresh();
+    }
+
+    /** Looks again whether the avatar may be in front. */
+    void updateLater(long ms) {
+        handler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                overlay.update();
+            }
+        }, ms);
     }
 
     private void applyLook() {

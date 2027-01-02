@@ -45,11 +45,13 @@ The assistant appears **on top of your dashboard**, as in these pictures. Androi
 
 ### The avatar
 
-She looks at you, moves her mouth with the words, and shows what she does: listening, thinking, happy when it worked, concerned when it did not. Everything behind her comes from your Home Assistant:
+She looks at you, moves her mouth with the sound of her voice, and shows what she does: listening, thinking, happy when it worked, concerned when it did not. Everything behind her comes from your Home Assistant:
 
 - **The rings** are the last 24 hours, with now at the top. A bright part is a time when something was on: a light, the heating, a media player, or motion.
-- **On the left**: the time, the calendars you choose, and what changed last.
+- **On the left**: the time and the calendars you choose. Below them, free in the room, what changed last.
 - **On the right**: solar power with the forecast, home usage, the EV charger and the battery of the car. You only see what you have.
+
+Two hexagons are always there. **Configuration** opens the settings. **Keep in front** lets her stay on the screen, also without a conversation: then touch her to talk, and touch the hexagon again to go back to your dashboard.
 
 | On an upright tablet | As a screensaver |
 |---|---|
@@ -69,7 +71,7 @@ She looks at you, moves her mouth with the words, and shows what she does: liste
 
 Open the app from its icon for the settings. Each hexagon shows whether it is ready (✓), needs you (!) or is off (–).
 
-![The avatar with ten hexagons around her, connected to her head by lines, and a panel that says Home Assistant connected](docs/configuration.jpg)
+![The avatar with eleven hexagons around her, connected to her head by lines, and a panel that says Home Assistant connected](docs/configuration.jpg)
 
 | Choose | To |
 |---|---|
@@ -82,6 +84,7 @@ Open the app from its icon for the settings. Each hexagon shows whether it is re
 | **MCP devices** | Which kinds of devices appear as buttons: lights, media players, cameras, groups, switches and more. |
 | **History background** | What the rings show, and how busy the background is. |
 | **Energy** | The sensors. They are filled in from your Energy dashboard, or found by name. |
+| **Avatar in front** | Let her stay on the screen. |
 | **Calendar** | Which calendars appear, with or without titles. None at first, because everyone in the room can read them. |
 
 If a tablet cannot draw the avatar, the app uses the Siri look and says why under **Avatar or Siri look**. That page also shows how many pictures a second your tablet makes. For the avatar, keep **Android System WebView** up to date in the Play Store.

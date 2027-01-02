@@ -706,8 +706,8 @@ public class PlainActivity extends Activity {
     }
 
     private void askLedKey() {
-        final EditText input = plainField(prefs.ledKey(), InputType.TYPE_CLASS_TEXT
-                | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        final EditText input = plainField("", InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         ask("Light bar", "Cyan while listening, magenta while thinking, blue while speaking, red for "
                 + "a timer. Enter the access key from the SM08P LED Bridge app, or leave it empty to "
                 + "switch this off.", input, "Save", new Runnable() {

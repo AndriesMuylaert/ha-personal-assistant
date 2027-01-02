@@ -5,7 +5,9 @@ import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioTrack;
 import android.media.MediaPlayer;
+import android.media.audiofx.Visualizer;
 import android.os.Handler;
+import android.os.SystemClock;
 import android.util.Log;
 
 import java.io.IOException;
@@ -28,6 +30,13 @@ final class Sound {
         }
     };
     private MediaPlayer player;
+    /** Measures the sound of the player, for the mouth of the avatar. Guarded by itself. */
+    private final Object meterLock = new Object();
+    private Visualizer meter;
+    private boolean sounding;
+    private boolean heard;
+    private long soundingSince;
+    private double loudest;
     private AudioTrack alarm;
     private AudioTrack chime;
     private boolean focused;
@@ -85,6 +94,7 @@ final class Sound {
             @Override
             public void onPrepared(MediaPlayer mp) {
                 handler.removeCallbacks(next);
+                measure(mp);
                 mp.start();
             }
         });
@@ -112,7 +122,64 @@ final class Sound {
         }
     }
 
+    private void measure(MediaPlayer p) {
+        synchronized (meterLock) {
+            try {
+                meter = new Visualizer(p.getAudioSessionId());
+                meter.setMeasurementMode(Visualizer.MEASUREMENT_MODE_PEAK_RMS);
+                meter.setEnabled(true);
+            } catch (RuntimeException e) { // Not every tablet has this.
+                Log.w(AssistantService.TAG, "Cannot measure the voice: " + e.getMessage());
+                endMeter();
+            }
+            sounding = true;
+            heard = false;
+            loudest = 0.02;
+            soundingSince = SystemClock.elapsedRealtime();
+        }
+    }
+
+    private void endMeter() {
+        if (meter != null) {
+            meter.release();
+            meter = null;
+        }
+    }
+
+    /** How loud the voice is now, 0 to 1. -1 when that is not known, -2 while nothing plays. */
+    float voice() {
+        synchronized (meterLock) {
+            if (!sounding) {
+                return -2;
+            }
+            if (meter == null) {
+                return -1;
+            }
+            double level;
+            try {
+                Visualizer.MeasurementPeakRms m = new Visualizer.MeasurementPeakRms();
+                if (meter.getMeasurementPeakRms(m) != Visualizer.SUCCESS) {
+                    return -1;
+                }
+                level = m.mRms <= -9600 ? 0 : Math.pow(10, m.mRms / 2000.0); // from 1/100 decibel
+            } catch (RuntimeException e) {
+                endMeter();
+                return -1;
+            }
+            heard |= level > 0.001;
+            if (!heard && SystemClock.elapsedRealtime() - soundingSince > 1200) {
+                return -1; // This tablet always says silence.
+            }
+            loudest = Math.max(level, loudest * 0.995); // The volume does not matter.
+            return (float) Math.min(1, level / loudest);
+        }
+    }
+
     void stop() {
+        synchronized (meterLock) {
+            sounding = false;
+            endMeter();
+        }
         MediaPlayer p = player;
         player = null;
         if (p != null) {

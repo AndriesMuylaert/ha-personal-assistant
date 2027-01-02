@@ -11,6 +11,10 @@ assets/web/face.js, the shape of the avatar, is made from the canonical face mod
   Copyright The MediaPipe Authors. Licensed under the Apache License, Version 2.0. The proportions,
   the expressions, the colours and everything around the face are new.
 
+assets/web/badges are the badges of My Home Assistant, from
+  https://github.com/home-assistant/my.home-assistant.io. Licensed under the Apache License,
+  Version 2.0. They link to that service.
+
 The FFT in MicroFrontend.java is a Java port of KISS FFT:
   Copyright (c) 2003-2010, Mark Borgerding
   All rights reserved.

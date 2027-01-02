@@ -1,6 +1,7 @@
 // The avatar: a 3D head drawn with plain WebGL 1, so the same shaders can run on the tablet (OpenGL ES 2).
-const Avatar = (canvas, D) => {
-  const gl = canvas.getContext('webgl', {alpha: true, antialias: true, premultipliedAlpha: true});
+// fine: with pores and smooth edges. Leave it out on a slow tablet.
+const Avatar = (canvas, D, fine = true) => {
+  const gl = canvas.getContext('webgl', {alpha: true, antialias: fine, premultipliedAlpha: true, powerPreference: 'high-performance'});
   if (!gl) return null;
   const dec = (s, T) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new T(u.buffer); };
   const V = {
@@ -32,7 +33,7 @@ const Avatar = (canvas, D) => {
     vec3 diff = base*(dk*mix(vec3(.80,.86,.96),vec3(.86,.82,.85),skin) + (.5+.5*n.y)*vec3(.03,.07,.13) + vec3(.03,.05,.09));
     float side = abs(n.x);
     float rl = pow(clamp(dot(n,normalize(vec3(-.97,.10,-.10))),0.,1.),mix(2.2,3.2,skin)), rr = pow(clamp(dot(n,normalize(vec3(.97,.10,-.10))),0.,1.),mix(2.2,3.2,skin));
-    vec3 rim = (tint*(rl+rr)*mix(1.5+.9*skin,1.3,metal) + vec3(.35,.5,.5)*pow(rl+rr,4.)*skin)*edge;
+    vec3 rim = (tint*mix(rl+rr,pow(rl+rr,2.),skin)*mix(1.5+.9*skin,1.3,metal) + vec3(.35,.5,.5)*pow(rl+rr,4.)*skin)*edge;
     vec3 h = normalize(k+v); float nh = max(dot(n,h),0.);
     float pw = mix(10.,160.,gloss*gloss);
     float fr = .04+.96*pow(1.-max(dot(n,v),0.),5.);
@@ -43,7 +44,7 @@ const Avatar = (canvas, D) => {
   const POSE = `
   uniform mat4 proj; uniform mat3 rot; uniform vec3 pivot; uniform vec3 shift; uniform float jaw;
   vec3 pose(vec3 p, float w){ vec3 q = rot*(p-pivot)+pivot+shift; return mix(p,q,w); }`;
-  const FS_FACE = LIGHT + `
+  const FS_FACE = (fine ? '#define FINE\n' : '') + LIGHT + `
   varying vec3 N; varying vec3 P; varying vec2 uvv; varying float tg;
   float hs(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
   float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(hs(i),hs(i+vec2(1.,0.)),f.x),mix(hs(i+vec2(0.,1.)),hs(i+vec2(1.,1.)),f.x),f.y); }
@@ -51,15 +52,17 @@ const Avatar = (canvas, D) => {
   uniform sampler2D skinT; uniform sampler2D maskT;
   void main(){
     vec3 n = normalize(N), v = normalize(eye-P);
+    #ifdef FINE
     vec2 e1 = vec2(.0011,0.); float n0 = nz(uvv), nx = nz(uvv+e1.xy), ny = nz(uvv+e1.yx);
-    n = normalize(n + vec3(n0-nx, n0-ny, 0.)*.16*(1.-texture2D(maskT,uvv).b));
+    n = normalize(n + vec3(n0-nx, n0-ny, 0.)*.10*(1.-texture2D(maskT,uvv).b));
+    #endif
     vec4 a = texture2D(skinT,uvv); vec4 m = texture2D(maskT,uvv);
     vec3 base = pow(a.rgb,vec3(2.0));
-    float plate = m.b; edge = mix(smoothstep(.27,.43,abs(uvv.x-.5)),1.,plate);
+    float plate = m.b; edge = mix(smoothstep(.34,.45,abs(uvv.x-.5)),1.,plate); float fall = mix(1.04,.70,smoothstep(.03,.36,abs(uvv.x-.5)))*mix(1.,.80,smoothstep(.42,.20,uvv.y));
     float ao = 1.-.5*smoothstep(1.2,2.,tg)-.25*smoothstep(.1,1.,tg)*(1.-smoothstep(1.,1.3,tg));
     ao *= mix(1., .55, smoothstep(-6.0,-9.,P.y)*(1.-smoothstep(1.,5.,P.z)));
     vec3 c = lit(n,v,base,mix(m.g,.82,plate),0.,1.-plate,ao);
-    c *= mix(vec3(.74,.79,.86),vec3(1.),plate);
+    c *= mix(vec3(.70,.765,.83)*fall,vec3(.92),plate);
     float scan = .82+.18*sin(uvv.y*90.-time*3.);
     c += tint*m.r*glow*1.9*scan + vec3(.6,.9,1.)*pow(m.r,3.)*glow*.9;
     gl_FragColor = vec4(tone(c),1.);
@@ -74,12 +77,7 @@ const Avatar = (canvas, D) => {
   void main(){
     vec3 n = normalize(N), v = normalize(eye-P); if(dot(n,v)<0.) n = -n;
     vec3 c;
-    if(M.y<-.5){                          // hair: two long highlights that follow the strands
-      vec3 t = normalize(cross(n,vec3(0.,.15,1.))+vec3(0.,.001,0.)); vec3 h = normalize(normalize(vec3(-.3,.9,.7))+v);
-      float s = C.a; float th = dot(t,h); float sp = pow(max(0.,sqrt(1.-th*th)),60.);
-      float ed = pow(1.-abs(dot(n,v)),2.2);
-      c = C.rgb*(.25+.75*max(0.,n.y*.5+.5))*(.5+.8*s) + vec3(.14,.20,.32)*sp*s*.8 + tint*ed*.42*(.35+.9*s);
-    } else if(M.y>1.5){
+    if(M.y>1.5){
       float x = abs(O.x), y = O.y; vec3 W1 = vec3(.50,.55,.62), DK = vec3(.014,.019,.03), ST = vec3(.16,.19,.24);
       #define AA(d,w) (1.-smoothstep((w),(w)+.05,abs(d)))
       float vee = 1.05+.13*clamp(-12.-y,0.,7.); float neckl = -11.55-.07*x, top = -12.45-.05*x, line = -19.4+.24*x+.35*smoothstep(4.,7.,x);
@@ -101,6 +99,13 @@ const Avatar = (canvas, D) => {
     c *= 1.-.75*smoothstep(-16.,-27.,P.y);
     gl_FragColor = vec4(tone(c),1.);
   }`;
+  const FS_HAIR = `precision highp float; uniform vec3 eye; uniform vec3 tint; varying vec3 N; varying vec3 P; varying vec4 C;
+  void main(){                            // two long highlights that follow the strands
+    vec3 n = normalize(N), v = normalize(eye-P); float nv = abs(dot(n,v)), s = C.a;
+    vec3 t = normalize(cross(n,vec3(0.,.15,1.))+vec3(0.,.001,0.)), h = normalize(vec3(-.3,.9,.7)+v*1.18); float th = dot(t,h);
+    vec3 c = C.rgb*(.25+.75*clamp(n.y*.5+.5,0.,1.))*(.5+.8*s) + vec3(.14,.20,.32)*pow(max(0.,1.-th*th),30.)*s*.8 + tint*(1.-nv)*(1.-nv)*.40*(.35+.9*s);
+    c *= 1.-.75*smoothstep(-16.,-27.,P.y); gl_FragColor = vec4(c*1.55/(1.+c),1.);
+  }`;
   const FS_EYE = LIGHT + `
   varying vec3 N; varying vec3 P; varying vec4 C; varying vec4 M; varying vec3 O;
   uniform vec3 look; uniform vec3 eyeC; uniform float pupil; uniform float lid;
@@ -109,11 +114,11 @@ const Avatar = (canvas, D) => {
     vec3 up = normalize(cross(look,vec3(1.,0.,0.))); vec3 rt = cross(up,look);
     vec2 q = vec2(dot(o,rt),dot(o,up)); float d = length(q); float fwd = dot(o,look); if(fwd<0.) d = 2.;
     float a = atan(q.y,q.x); float R = .40;
-    vec3 white = vec3(.47,.51,.57);
+    vec3 white = vec3(.40,.44,.50);
     float fib = .5+.5*sin(a*46.+sin(a*13.)*3.); float fib2 = .5+.5*sin(a*19.+2.);
     vec3 iris = mix(vec3(.02,.09,.18), vec3(.14,.44,.68), smoothstep(R,.12,d)*.75+fib*.22);
     iris += vec3(.20,.52,.70)*smoothstep(.07,0.,abs(d-pupil-.07))*.55*(.6+.4*fib2);
-    iris *= .82*mix(1.,.16,smoothstep(R*.82,R,d));
+    iris *= .66*mix(1.,.16,smoothstep(R*.82,R,d));
     iris += tint*glow*.12*smoothstep(R,.18,d)*(.7+.3*fib);
     iris *= .72+.55*smoothstep(.15,-.3,q.y);     // light gathers in the lower half
     vec3 base = mix(iris, white, smoothstep(R-.012,R+.03,d));
@@ -140,7 +145,7 @@ const Avatar = (canvas, D) => {
     const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const k = gl.getActiveUniform(p, i).name; u[k] = gl.getUniformLocation(p, k); }
     return {p, u, a: k => gl.getAttribLocation(p, k)};
   };
-  const pFace = prog(VS_FACE, FS_FACE), pBody = prog(VS_BODY, FS_BODY), pEye = prog(VS_BODY, FS_EYE);
+  const pFace = prog(VS_FACE, FS_FACE), pBody = prog(VS_BODY, FS_BODY), pEye = prog(VS_BODY, FS_EYE), pHair = prog(VS_BODY, FS_HAIR);
 
   // ---------- Textures ----------
   let seed = 7, loaded = 0; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -155,26 +160,18 @@ const Avatar = (canvas, D) => {
 
   // ---------- Face mesh ----------
   const nV = D.n, base = Float32Array.from(dec(D.pos, Int16Array), x => x / 3000), idx = dec(D.idx, Uint16Array);
-  const pos = new Float32Array(base), nor = new Float32Array(nV * 3);
-  const M = {}; for (const n in D.morph) M[n] = {i: dec(D.morph[n].i, Uint16Array), d: Float32Array.from(dec(D.morph[n].d, Int16Array), x => x / 4000)};
+  const pos = new Float32Array(base), nor0 = Float32Array.from(dec(D.nor, Int8Array), x => x / 127), nor = new Float32Array(nor0), last = {};
+  const M = {}; for (const n in D.morph) M[n] = {i: dec(D.morph[n].i, Uint16Array), d: Float32Array.from(dec(D.morph[n].d, Int16Array), x => x / 4000), j: dec(D.morph[n].j, Uint16Array), n: Float32Array.from(dec(D.morph[n].n, Int8Array), x => x / 40)};
   const buf = (data, use = gl.STATIC_DRAW, t = gl.ARRAY_BUFFER) => { const b = gl.createBuffer(); gl.bindBuffer(t, b); gl.bufferData(t, data, use); return b; };
   const bPos = buf(pos, gl.DYNAMIC_DRAW), bNor = buf(nor, gl.DYNAMIC_DRAW), bUv = buf(dec(D.uv, Uint16Array)), bTag = buf(Float32Array.from(dec(D.tag, Uint8Array), x => x / 100)), bIdx = buf(idx, gl.STATIC_DRAW, gl.ELEMENT_ARRAY_BUFFER);
-  const normals = () => {
-    nor.fill(0);
-    for (let i = 0; i < idx.length; i += 3) {
-      const a = idx[i] * 3, b = idx[i + 1] * 3, c = idx[i + 2] * 3;
-      const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
-      const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
-      for (const j of [a, b, c]) { nor[j] += x; nor[j + 1] += y; nor[j + 2] += z; }
-    }
-  };
-
   // ---------- Everything around the face ----------
-  const A = {p: [], n: [], c: [], m: [], i: []};
+  // three meshes: what moves with the head, the hair, and the body that stands still
+  const none = () => ({p: [], n: [], c: [], m: [], i: []}), A = none(), HAIRS = none(), STILL = none();
   const WHITE = {c: [.50, .55, .62], g: .8, k: .06}, CHROME = {c: [.55, .6, .68], g: .9, k: .85}, DARK = {c: [.018, .024, .036], g: .55, k: .25}, BLACK = {c: [.008, .01, .016], g: .7, k: .35}, GLOW = {c: [.1, .5, .8], g: .5, k: 0, e: 1}, COPPER = {c: [.42, .24, .15], g: .8, k: .8}, STEEL = {c: [.16, .19, .24], g: .85, k: .8}, HAIR = {c: [.014, .016, .024], g: .4, k: -1};
   // rows of points become a surface. mat(r, c) gives the material, w the part that moves with the head.
   let MAP = null; const HEADMAP = ([x, y, z]) => [x * .80, y > 3 ? 3 + (y - 3) * 1.26 : y + .4 * smooth(3, 1, y), z - .6], BODYMAP = ([x, y, z]) => y > -9 ? [x * .92, y + 2.9, z] : [x, -6.1 + .5 * (Math.max(y, -18) + 9) + .9 * Math.min(0, y + 18), z];
-  const surf = (R, mat, {close = 0, head = 1, jaw = 0, into = A} = {}) => {
+  const surf = (R, mat, {close = 0, head = 1, jaw = 0, into} = {}) => {
+    into = into || (head === 0 ? STILL : typeof mat === 'function' && mat(0, 0, R[0][0]).k === -1 ? HAIRS : A);
     if (MAP) R = R.map(q => q.map(MAP)); const r = R.length, c = R[0].length, o = into.p.length / 3, hw = typeof head === 'function' ? head : () => head, jf = typeof jaw === 'function' ? jaw : () => jaw;
     for (let y = 0; y < r; y++) for (let x = 0; x < c; x++) {
       const P = R[y][x], xa = close ? R[y][(x - 1 + c) % c] : R[y][Math.max(0, x - 1)], xb = close ? R[y][(x + 1) % c] : R[y][Math.min(c - 1, x + 1)], ya = R[Math.max(0, y - 1)][x], yb = R[Math.min(r - 1, y + 1)][x];
@@ -191,7 +188,7 @@ const Avatar = (canvas, D) => {
   const oval = D.oval, full = L => spline(L, 90);
   // hair: one sheet of strands on each side, from the parting over the head and down past the shoulders
   for (const s of [-1, 1]) {
-    MAP = null; const F = D.hl[0].map((p, i) => { const q = V.mix(p, D.hl[1][i], [.0, .07, .22, .40, .46, .30, .10, -.05][i]); return [s * Math.max(0, q[0]), q[1] + .1, q[2] + .42]; });
+    MAP = null; const F = D.hl[0].map((p, i) => { const q = V.mix(p, D.hl[1][i], [.0, .05, .16, .36, .55, .52, .34, .10][i]); return [s * Math.max(0, q[0]), q[1] + .1, q[2] + .42]; });
     const at = (P, t) => { const f = clamp(t) * (P.length - 1), i = Math.min(P.length - 2, f | 0), r = f - i, a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(P.length - 1, i + 2)]; return [0, 1, 2].map(q => .5 * (2 * b[q] + (c[q] - a[q]) * r + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * r * r + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * r ** 3)); };
     const X3 = L => L.map(([x, y, z]) => [s * x, y, z]);
     const Hm = L => L.map(([x, y, z]) => [s * x * .80, y > 3 ? 3 + (y - 3) * 1.33 : y, z]), lo = (a, z, y0 = -2.5) => X3([[a * .93, y0, z], [a, -6, z + .3], [a * 1.05, -10, z + .8], [a * 1.08, -15, z + 1], [a * 1.08, -21, z + 1], [a * 1.06, -28, z + 1]]);
@@ -201,26 +198,26 @@ const Avatar = (canvas, D) => {
       [...Hm([[0, 9.7, -1], [2.8, 9.5, -1.2], [5.4, 8.3, -1.7], [7.3, 6.1, -2.4], [7.9, 3.6, -3.4], [8.1, .8, -4.2]]), ...lo(7.3, -4.6)],
       [...Hm([[0, 9.2, -5], [2.9, 8.9, -5.4], [5.6, 7.5, -5.8], [7.5, 5, -6.2], [8.2, 2.4, -6.4], [8.8, -.5, -6.2]]), ...lo(8.0, -5.4)],
       [...Hm([[0, 7, -8.5], [2.6, 6.2, -9], [4.8, 4.6, -9], [6.4, 2, -8.8], [7.2, -1, -8.4], [7.8, -2, -8]]), ...lo(8.0, -6.8, -4)]];
-    const NS = 150, NT = 46, fine = [...Array(NS)].map(() => rnd()), wide = [...Array(NS)].map((_, i) => .5 + .5 * Math.sin(i * .55 + 2.2 * Math.sin(i * .17 + s)));
+    const NS = 108, NT = 36, fine = [...Array(NS)].map(() => rnd()), wide = [...Array(NS)].map((_, i) => .5 + .5 * Math.sin(i * .55 + 2.2 * Math.sin(i * .17 + s)));
     const R = [...Array(NT)].map((_, r) => { const t = r / (NT - 1); return [...Array(NS)].map((_, k) => { const u = k / (NS - 1), G = guides.map(q => at(q, t)), p = at(G, Math.pow(u, 1.15)), low = smooth(.25, .7, t), root = smooth(0, .12, t), d = V.norm([p[0], (p[1] - 1) * (1 - low), p[2] + 3]), w = (.07 * (wide[k] - .5) * (1 + 3 * low) + .035 * (fine[k] - .5)) * root + .06 * low * Math.sin(t * 11 + k * .09); return V.add(p, V.mul(d, w)); }); });
     surf(R, (y, x) => ({...HAIR, e: clamp(.12 + .5 * fine[x] + .42 * wide[x]) * (.45 + .55 * smooth(0, .08, y / NT))}), {head: p => smooth(-17, -5, p[1])});
     // the dark hair behind the neck
     surf([...Array(12)].map((_, r) => [...Array(20)].map((_, c) => { const t = r / 11, x = c / 19 * (5.4 + 2.6 * smooth(0, .5, t)); return [s * x, -1 - t * 31, -7.5 + t * 7 + x * .05]; })), (y, x) => ({...HAIR, c: [.004, .006, .010], e: .05 + .1 * (x % 3)}), {head: p => smooth(-17, -5, p[1])});
     MAP = null; // headset
-    const X = (r, a, x) => { const c = Math.cos(a), q = Math.sin(a), k = Math.pow(c ** 4 + q ** 4, -.25); return [s * (5.62 + x), 1.75 + q * r * k * 1.0, -1.9 + c * r * k * .80]; };
+    const X = (r, a, x0) => { const x = x0 * 1.45 - .12; const c = Math.cos(a), q = Math.sin(a), k = Math.pow(c ** 4 + q ** 4, -.25); return [s * (5.62 + x), 1.75 + q * r * k * 1.0, -1.9 + c * r * k * .80]; };
     turn([[1.9, -.5, BLACK], [2.0, .15, BLACK], [2.0, .15, GLOW], [2.0, .24, GLOW], [2.25, .26, STEEL], [2.42, .38, CHROME], [2.42, .74, CHROME], [2.3, .8, BLACK], [2.3, .9, BLACK], [2.46, .94, CHROME], [2.3, 1.22, CHROME], [2.2, 1.24, GLOW], [2.06, 1.28, GLOW], [2.0, 1.28, WHITE], [1.5, 1.46, WHITE], [1.44, 1.42, BLACK], [1.2, 1.42, BLACK], [1.16, 1.5, GLOW], [1.0, 1.52, GLOW], [.98, 1.5, STEEL], [0, 1.6, STEEL]], X, {}, 64);
-    for (const [y0, y1, x] of [[3.3, 3.9, .56], [.1, 1.3, .56], [-.45, -.1, 1.08]]) tube([[s * (5.62 + x), y0, .12], [s * (5.62 + x), y1, .12]], .13, GLOW, {up: [1, 0, 0]}, 8);
-    tube([[s * 6.5, 3.9, -1.9], [s * 6.80, 5.3, -1.9]], t => .42 - .12 * t, CHROME, {}, 14); tube([[s * 6.78, 5.1, -1.9], [s * 6.81, 5.35, -1.9]], .36, GLOW, {}, 14);
+    for (const [y0, y1, x] of [[3.3, 3.9, .72], [.1, 1.3, .72], [-.45, -.1, 1.45]]) tube([[s * (5.62 + x), y0, .12], [s * (5.62 + x), y1, .12]], .13, GLOW, {up: [1, 0, 0]}, 8);
+    tube([[s * 6.9, 3.9, -1.9], [s * 7.14, 5.3, -1.9]], t => .42 - .12 * t, CHROME, {}, 14); tube([[s * 7.12, 5.1, -1.9], [s * 7.15, 5.35, -1.9]], .36, GLOW, {}, 14);
   }
   { // band over the head, close to the hair
     const arc = (rx, ry, z) => [...Array(81)].map((_, i) => { const a = Math.PI * (i / 80), c = Math.cos(a), q = Math.sin(a), k = Math.pow(Math.abs(c) ** 2.25 + q ** 2.25, -1 / 2.25); return [c * k * rx, 2.6 + q * k * ry, z]; });
-    const C = arc(6.92, 9.95, -1.9), prof = [[-.14, -.42, BLACK], [.08, -.46, CHROME], [.18, -.3, CHROME], [.18, .34, CHROME], [.06, .48, WHITE], [-.14, .42, BLACK]];
+    const C = arc(7.25, 10.0, -1.9), prof = [[-.14, -.42, BLACK], [.08, -.46, CHROME], [.18, -.3, CHROME], [.18, .34, CHROME], [.06, .48, WHITE], [-.14, .42, BLACK]];
     surf(prof.map(([o, z]) => C.map(p => { const d = V.norm([p[0], p[1] - 2.6, 0]); return [p[0] + d[0] * o, p[1] + d[1] * o, p[2] + z]; })), y => prof[y][2], {});
-    tube(arc(7.04, 10.07, -1.42), .10, GLOW, {}, 8); tube(arc(6.80, 9.82, -1.38), .045, GLOW, {}, 6);
+    tube(arc(7.37, 10.12, -1.42), .10, GLOW, {}, 8); tube(arc(7.13, 9.87, -1.38), .045, GLOW, {}, 6);
   }
   MAP = null; { // jaw guard: closes the side of the head
     const low = spline(oval.slice(7, 28), 84), jawOf = p => smooth(-1.5, -4.6, p[1]) * .96;
-    const prof = [[.02, .05, WHITE], [.30, .02, WHITE], [.46, -.35, WHITE], [.46, -.55, GLOW], [.44, -.72, GLOW], [.44, -.75, WHITE], [.35, -2.2, WHITE], [.1, -3.1, WHITE], [-.9, -4.1, DARK], [-3.2, -5, BLACK]];
+    const prof = [[.0, .03, WHITE], [.05, -.10, WHITE], [.06, -.34, GLOW], [.05, -.50, GLOW], [.05, -.52, STEEL], [-.05, -1.8, STEEL], [-.35, -3.0, DARK], [-1.2, -4.1, DARK], [-3.2, -5, BLACK]];
     const ring = ([o, z]) => low.map(p => { const d = V.norm([p[0], p[1] + 1.5, 0]); return [p[0] + d[0] * o, p[1] + d[1] * o, p[2] + z * (1 - .25 * smooth(-4.6, -5.9, p[1]))]; });
     for (let i = 0; i < prof.length - 1; i++) surf([ring(prof[i]), ring(prof[i + 1])], prof[i + 1][2], {jaw: jawOf});
     for (const s of [-1, 1]) tube([[1.5 * s, -6.05, 2.6], [1.2 * s, -6.1, 2.7]], .1, GLOW, {jaw: .96}, 8);
@@ -249,7 +246,7 @@ const Avatar = (canvas, D) => {
   }
   MAP = null;
   const mkBody = B => ({p: buf(new Float32Array(B.p)), n: buf(new Float32Array(B.n)), c: buf(new Float32Array(B.c)), m: buf(new Float32Array(B.m)), i: buf(new Uint16Array(B.i), gl.STATIC_DRAW, gl.ELEMENT_ARRAY_BUFFER), N: B.i.length});
-  const body = mkBody(A);
+  const body = mkBody(A), hairs = mkBody(HAIRS), still = mkBody(STILL);
   // eyes, teeth, tongue
   const EC = s => [s * 2.74, 2.66, 2.06], ER = 1.80;
   const eyeMesh = s => { const B = {p: [], n: [], c: [], m: [], i: []}, c = EC(s); surf([...Array(25)].map((_, j) => [...Array(40)].map((_, i) => { const b = j / 24 * 1.75, a = -i / 40 * 6.2832; return [c[0] + Math.sin(b) * Math.cos(a) * ER, c[1] + Math.sin(b) * Math.sin(a) * ER, c[2] + Math.cos(b) * ER]; })), {c: [1, 1, 1], g: 1, k: 0}, {close: 1, into: B}); return mkBody(B); };
@@ -277,10 +274,15 @@ const Avatar = (canvas, D) => {
   gl.enable(gl.DEPTH_TEST);
   return {
     // f: face values 0..1, h: {yaw, pitch, roll, x, y}, gaze: [x, y], view: {scale, x, y} in the canvas
-    draw(f, h, gaze, view, time, glow, tint, pupil) {
+    // still: only the body, which a page can keep as a picture in front of the rest
+    draw(f, h, gaze, view, time, glow, tint, pupil, onlyStill) {
       const w = canvas.width, hh = canvas.height; gl.viewport(0, 0, w, hh); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      pos.set(base); for (const n in M) { const a = f[n]; if (!a) continue; const {i, d} = M[n]; for (let q = 0; q < i.length; q++) { const o = i[q] * 3; pos[o] += d[q * 3] * a; pos[o + 1] += d[q * 3 + 1] * a; pos[o + 2] += d[q * 3 + 2] * a; } }
-      normals(); gl.bindBuffer(gl.ARRAY_BUFFER, bPos); gl.bufferSubData(gl.ARRAY_BUFFER, 0, pos); gl.bindBuffer(gl.ARRAY_BUFFER, bNor); gl.bufferSubData(gl.ARRAY_BUFFER, 0, nor);
+      let moved = false; if (!onlyStill) for (const n in M) if (Math.abs((last[n] || 0) - f[n]) > .002) { moved = true; break; }
+      if (moved) { // every expression has its own change of shape and of direction; add what is active
+        pos.set(base); nor.set(nor0);
+        for (const n in M) { const a = last[n] = f[n]; if (a < .002 && a > -.002) continue; const {i, d, j, n: dn} = M[n]; for (let q = 0, k = 0; q < i.length; q++) { const o = i[q] * 3; pos[o] += d[k++] * a; pos[o + 1] += d[k++] * a; pos[o + 2] += d[k++] * a; } for (let q = 0, k = 0; q < j.length; q++) { const o = j[q] * 3; nor[o] += dn[k++] * a; nor[o + 1] += dn[k++] * a; nor[o + 2] += dn[k++] * a; } }
+        gl.bindBuffer(gl.ARRAY_BUFFER, bPos); gl.bufferSubData(gl.ARRAY_BUFFER, 0, pos); gl.bindBuffer(gl.ARRAY_BUFFER, bNor); gl.bufferSubData(gl.ARRAY_BUFFER, 0, nor);
+      }
       const cy = Math.cos(h.yaw), sy = Math.sin(h.yaw), cp = Math.cos(h.pitch), sp = Math.sin(h.pitch), cr = Math.cos(h.roll), sr = Math.sin(h.roll);
       const Ry = [cy, 0, -sy, 0, 1, 0, sy, 0, cy], Rx = [1, 0, 0, 0, cp, sp, 0, -sp, cp], Rz = [cr, sr, 0, -sr, cr, 0, 0, 0, 1], mm = (a, b) => { const o = []; for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) o.push(a[r] * b[c * 3] + a[3 + r] * b[c * 3 + 1] + a[6 + r] * b[c * 3 + 2]); return o; }, rot = mm(Rz, mm(Ry, Rx));
       // scale: size of the head in canvas pixels per unit, at the face
@@ -288,11 +290,18 @@ const Avatar = (canvas, D) => {
       const proj = [kx, 0, 0, 0, 0, ky, 0, 0, -ox, -oy, -(fa + n) / (fa - n), -1, 0, -ky * EYE[1], (fa + n) / (fa - n) * EYE[2] - 2 * fa * n / (fa - n), EYE[2]]; proj[12] = ox * EYE[2]; proj[13] += oy * EYE[2];
       const common = P => { gl.useProgram(P.p); const u = P.u; gl.uniformMatrix4fv(u.proj, false, proj); gl.uniformMatrix3fv(u.rot, false, rot); gl.uniform3f(u.pivot, 0, -7.3, -3); gl.uniform3f(u.shift, h.x, h.y, 0); gl.uniform1f(u.jaw, f.jaw || 0); gl.uniform3f(u.eye, ...EYE); gl.uniform1f(u.glow, glow); gl.uniform1f(u.time, time); gl.uniform3f(u.tint, ...tint); off(); };
       const solid = (P, B) => { attr(P.a('p'), B.p, 3); attr(P.a('n'), B.n, 3); attr(P.a('c'), B.c, 4); attr(P.a('m'), B.m, 4); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, B.i); gl.drawElements(gl.TRIANGLES, B.N, gl.UNSIGNED_SHORT, 0); };
+      if (onlyStill) { common(pBody); solid(pBody, still); return; }
       common(pFace); gl.uniform1i(pFace.u.skinT, 0); gl.uniform1i(pFace.u.maskT, 1); attr(pFace.a('p'), bPos, 3); attr(pFace.a('n'), bNor, 3); attr(pFace.a('uv'), bUv, 2, gl.UNSIGNED_SHORT, true); attr(pFace.a('t'), bTag, 1); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bIdx); gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_SHORT, 0);
       common(pEye); const gx = gaze[0], gy = gaze[1], look = V.norm([Math.sin(gx), Math.sin(gy), Math.cos(gx) * Math.cos(gy)]);
       eyes.forEach((B, i) => { gl.uniform3f(pEye.u.look, ...V.norm([look[0] + (i ? -.03 : .03), look[1], look[2]])); gl.uniform3f(pEye.u.eyeC, ...EC(i ? 1 : -1)); gl.uniform1f(pEye.u.pupil, pupil); gl.uniform1f(pEye.u.lid, -.05 + .5 * (i ? f.blinkL : f.blinkR)); solid(pEye, B); });
-      common(pBody); gl.uniform3f(pBody.u.tint, .012, .006, .008); solid(pBody, inner); gl.uniform3f(pBody.u.tint, ...tint); solid(pBody, body);
-      updateLashes(f); off(); gl.disable(gl.CULL_FACE); attr(0, lash.b, 3); gl.vertexAttrib3f(1, 0, 0, 1); gl.vertexAttrib4f(2, .004, .004, .007, 0); gl.vertexAttrib4f(3, .1, 0, 1, 0); gl.drawArrays(gl.TRIANGLES, 0, lashN);
+      common(pBody); gl.uniform3f(pBody.u.tint, .012, .006, .008); solid(pBody, inner); gl.uniform3f(pBody.u.tint, ...tint); solid(pBody, body); common(pHair); solid(pHair, hairs); common(pBody);
+      if (moved) updateLashes(f); off(); gl.disable(gl.CULL_FACE); attr(0, lash.b, 3); gl.vertexAttrib3f(1, 0, 0, 1); gl.vertexAttrib4f(2, .004, .004, .007, 0); gl.vertexAttrib4f(3, .1, 0, 1, 0); gl.drawArrays(gl.TRIANGLES, 0, lashN);
+    },
+    // Draws the body that stands still into a canvas of its own, which belongs in front of this one.
+    body(target, view, tint) {
+      const w = canvas.width, h = canvas.height; canvas.width = target.width; canvas.height = target.height;
+      this.draw({}, {yaw: 0, pitch: 0, roll: 0, x: 0, y: 0}, [0, 0], view, 0, 1, tint, .15, true);
+      const c = target.getContext('2d'); c.globalCompositeOperation = 'copy'; c.drawImage(canvas, 0, 0); canvas.width = w; canvas.height = h;
     }, gl, ready: () => loaded === 2
   };
 };

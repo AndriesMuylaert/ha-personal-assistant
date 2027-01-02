@@ -32,6 +32,7 @@ final class Avatar {
 
     private final Assistant assistant;
     private final Microphone microphone;
+    private final Sound sound;
     private final Prefs prefs;
     private final Listener listener;
     private final Handler handler = new Handler();
@@ -41,8 +42,9 @@ final class Avatar {
     private boolean homeWaits;
     private String told = "";
 
-    Avatar(Context context, Assistant assistant, Microphone microphone, Prefs prefs,
+    Avatar(Context context, Assistant assistant, Microphone microphone, Sound sound, Prefs prefs,
             Listener listener) {
+        this.sound = sound;
         this.assistant = assistant;
         this.microphone = microphone;
         this.prefs = prefs;
@@ -88,7 +90,8 @@ final class Avatar {
             visible = show;
             if (show) {
                 web.onResume();
-                tellHome();
+                homeWaits = false;
+                homeChanged(); // A moment later: first her face.
             } else {
                 web.onPause();
             }
@@ -127,7 +130,8 @@ final class Avatar {
                 : Painter.explain(assistant.problem);
         String state = json("phase", assistant.phase.toString(), "heard", assistant.heard,
                 "answer", Painter.plain(assistant.answer), "problem", problem, "tiles", tiles, "timers", timers,
-                "saver", saver).toString();
+                "saver", saver,
+                "keep", prefs.ui().optBoolean("keep")).toString();
         if (!state.equals(told)) {
             told = state;
             Web.call(web, "state", state);
@@ -222,6 +226,18 @@ final class Avatar {
             });
         }
 
+        /** How loud the assistant speaks at this moment. */
+        @JavascriptInterface
+        public float voice() {
+            return sound.voice();
+        }
+
+        /** Where the drawing ended last time: 0 is the finest, 3 the fastest. */
+        @JavascriptInterface
+        public int quality() {
+            return prefs.prefs.getInt("quality", 1);
+        }
+
         @JavascriptInterface
         public float level() {
             return microphone.level();
@@ -230,6 +246,9 @@ final class Avatar {
         @JavascriptInterface
         public void speed(float pictures, int quality) {
             speed = Math.round(pictures);
+            if (quality != prefs.prefs.getInt("quality", 1)) {
+                prefs.prefs.edit().putInt("quality", quality).apply();
+            }
         }
     }
 }

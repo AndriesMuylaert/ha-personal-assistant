@@ -11,6 +11,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.InputType;
 import android.util.Log;
@@ -36,8 +37,21 @@ import be.sm08p.assistant.core.Home;
 public class MainActivity extends Activity {
     private static final String MY = "https://my.home-assistant.io/redirect/";
 
-    /** True while this screen is in front. */
-    static boolean visible;
+    /** Until when the avatar leaves room, because this or an Android screen it opened is in front. */
+    private static long busyUntil;
+    private static final long FOREVER = Long.MAX_VALUE;
+
+    /** True while the user is busy here. The avatar then does not stay in front. */
+    static boolean busy() {
+        return SystemClock.elapsedRealtime() < busyUntil;
+    }
+
+    /** This screen opens in a moment. */
+    static void coming() {
+        busyUntil = SystemClock.elapsedRealtime() + 5000;
+    }
+
+    private boolean opens;
 
     private final Handler handler = new Handler();
     private Prefs prefs;
@@ -86,7 +100,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        visible = true;
+        busyUntil = FOREVER;
+        opens = false;
+        updateOverlay();
         if (web != null) {
             web.onResume();
             // Home Assistant can have changed these, and the login can be new.
@@ -96,7 +112,13 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
-        visible = false;
+        // Two minutes for a permission or a login. Otherwise she may come back now.
+        long room = opens ? 120000 : 0;
+        busyUntil = SystemClock.elapsedRealtime() + room;
+        updateOverlay();
+        if (room > 0 && AssistantService.instance != null) {
+            AssistantService.instance.updateLater(room + 500);
+        }
         if (web != null) {
             web.onPause();
         }
@@ -112,6 +134,12 @@ public class MainActivity extends Activity {
             web = null;
         }
         super.onDestroy();
+    }
+
+    private static void updateOverlay() {
+        if (AssistantService.instance != null) {
+            AssistantService.instance.updateLater(0);
+        }
     }
 
     // ---- What the page shows ----
@@ -155,6 +183,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void ready() {
             handler.removeCallbacks(tooOld);
+        }
+
+        @JavascriptInterface
+        public int quality() {
+            return prefs.prefs.getInt("quality", 1);
         }
 
         @JavascriptInterface
@@ -242,7 +275,7 @@ public class MainActivity extends Activity {
         if (what.equals("browse")) {
             open(new Intent(Intent.ACTION_VIEW, Uri.parse(MY + detail)));
         } else if (what.equals("login")) {
-            startActivity(new Intent(this, PlainActivity.class).putExtra(PlainActivity.LOGIN, true));
+            open(new Intent(this, PlainActivity.class).putExtra(PlainActivity.LOGIN, true));
         } else if (what.equals("logout")) {
             logout();
         } else if (what.equals("allow")) {
@@ -261,6 +294,12 @@ public class MainActivity extends Activity {
                 toast("The SM08P LED Bridge app is not on this tablet");
             } else {
                 open(app);
+            }
+        } else if (what.equals("front")) {
+            if (!Overlay.allowed(this)) {
+                toast("First allow showing on top of other apps");
+            } else {
+                moveTaskToBack(true);
             }
         } else if (what.equals("show")) {
             if (!Overlay.allowed(this)) {
@@ -283,6 +322,7 @@ public class MainActivity extends Activity {
             open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me));
         } else {
             prefs.prefs.edit().putBoolean("asked", true).apply();
+            opens = true;
             requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, 1);
         }
     }
@@ -355,10 +395,11 @@ public class MainActivity extends Activity {
     }
 
     private void askLedKey() {
-        final EditText input = field(prefs.ledKey(), InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
-                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        ask("Light bar", "Enter the access key from the SM08P LED Bridge app, or leave it empty to "
-                + "switch this off.", input, new Runnable() {
+        // Like a password: never shown, also not the one that is stored.
+        final EditText input = field("", InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        final boolean had = !prefs.ledKey().isEmpty();
+        ask("Light bar", "Enter the access key from the SM08P LED Bridge app."
+                + (had ? " Save it empty to switch the light bar off." : ""), input, new Runnable() {
             @Override
             public void run() {
                 prefs.setLedKey(input.getText().toString().trim().toUpperCase(Locale.ROOT));
@@ -420,6 +461,7 @@ public class MainActivity extends Activity {
     }
 
     private void open(Intent intent) {
+        opens = true;
         try {
             startActivity(intent);
         } catch (ActivityNotFoundException e) {
