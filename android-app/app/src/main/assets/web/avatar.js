@@ -97,7 +97,7 @@ const Avatar = (canvas, D, fine = true) => {
         fr = max(fr,smoothstep(.40,.35,x)*smoothstep(-13.68,-13.73,y)*step(-14.,y));
         float h = (y+18.04)/3.84, part = abs(fract(h*10.)-.5), cell = smoothstep(.47,.40,part)*smoothstep(.60,.54,x);
         b = mix(b,mix(vec3(.50,.55,.62),vec3(.004,.02,.012),inside),fr); mt = mix(mt,.1,fr*(1.-inside));
-        charge = vec3(.10,.95,.28)*inside*cell*mix(.07,1.15*(.8+.3*(1.-x/.6)),step(h,level));
+        charge = (level<=.205 ? vec3(1.,.10,.07) : level<=.505 ? vec3(1.,.24,.02) : vec3(.10,.95,.28))*inside*cell*mix(.07,1.15*(.8+.3*(1.-x/.6)),step(h,level));
       }
       c = lit(n,v,b,gl,mt,0.,1.) + (tint*1.5+vec3(.25,.4,.45))*em*glow + charge;
       c *= mix(.45,1.,smoothstep(-9.8,-11.6,y));
@@ -315,7 +315,8 @@ const Avatar = (canvas, D, fine = true) => {
       const c = target.getContext('2d'); c.globalCompositeOperation = 'copy'; c.drawImage(canvas, 0, 0); canvas.width = w; canvas.height = h;
       if (level >= 0) { // the number, on the dark part above it
         const k = view.scale * .985; c.globalCompositeOperation = 'source-over'; c.font = `700 ${k * (level > .995 ? .84 : .98)}px Roboto,"Segoe UI",sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
-        c.shadowColor = 'rgba(40,255,110,.8)'; c.shadowBlur = k * .3; c.fillStyle = '#c9ffd6'; c.fillText(Math.round(level * 100) + '%', view.x, view.y + k * (13.05 + EYE[1])); c.shadowBlur = 0;
+        const low = level <= .205, half = level <= .505; // red, orange or green
+        c.shadowColor = low ? 'rgba(255,60,50,.9)' : half ? 'rgba(255,150,40,.9)' : 'rgba(40,255,110,.8)'; c.shadowBlur = k * .3; c.fillStyle = low ? '#ffd0cb' : half ? '#ffe6c4' : '#c9ffd6'; c.fillText(Math.round(level * 100) + '%', view.x, view.y + k * (13.05 + EYE[1])); c.shadowBlur = 0;
       }
     }, gl, ready: () => loaded === 2
   };

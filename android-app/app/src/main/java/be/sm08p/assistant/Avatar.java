@@ -138,7 +138,8 @@ final class Avatar {
             JSONObject ui = prefs.ui();
             Web.call(web, "look", json("rain", ui.optBoolean("rain", true),
                     "busy", ui.optInt("busy", 1), "privacy", ui.optInt("privacy"),
-                    "log", ui.optInt("log", 1), "high", ui.optDouble("high", 3)).toString());
+                    "log", ui.optInt("log", 1), "high", ui.optDouble("high", 3),
+                    "swap", ui.optBoolean("swap")).toString());
         }
     }
 

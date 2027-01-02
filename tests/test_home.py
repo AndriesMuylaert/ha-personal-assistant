@@ -193,7 +193,7 @@ async def test_only_the_configuration(hass: HomeAssistant, app, hass_access_toke
     lists = await app.until_key("choices")
     assert lists["energy"] == stored and lists["found"] and not lists["starting"]
 
-    home(app, found=True, energy={"use": "sensor.home_power"})
+    home(app, found=True, looked=2, energy={"use": "sensor.home_power"})
     seen = await snapshot(app, lambda h: h["ready"] and h["energy"] == {"use": 0.512})
     app.do("choices")
     assert (await app.until_key("choices"))["energy"] == {"use": "sensor.home_power"}
@@ -202,6 +202,22 @@ async def test_only_the_configuration(hass: HomeAssistant, app, hass_access_toke
     app.do("find")
     assert (await app.until_key("stored"))["ev"] == "sensor.wallbox_power"
     await snapshot(app, lambda h: len(h["energy"]) == 4)
+
+
+async def test_grid(hass: HomeAssistant, app, hass_access_token: str) -> None:
+    """The meter of the grid, also for somebody whose other sensors were already chosen."""
+    await add_house(hass)
+    power = {"unit_of_measurement": "W", "device_class": "power"}
+    for name, value in (
+        ("p1_meter_vermogen", "-1250"), ("p1_meter_vermogen_fase_1", "9"), ("p1_meter_piekverbruik", "6566"),
+        ("emma_grid_export_power", "7"), ("energy_socket_active_power", "3"),
+    ):
+        hass.states.async_set(f"sensor.{name}", value, power)
+    await connect(hass, app, hass_access_token, satellite=False)
+    home(app, found=True, energy={"use": "sensor.home_power"})
+    assert await app.until_key("stored") == {"use": "sensor.home_power", "grid": "sensor.p1_meter_vermogen"}
+    seen = await snapshot(app, lambda h: "grid" in h["energy"])
+    assert seen["energy"] == {"use": 0.512, "grid": -1.25}
 
 
 async def test_while_starting(hass: HomeAssistant, app, hass_access_token: str) -> None:

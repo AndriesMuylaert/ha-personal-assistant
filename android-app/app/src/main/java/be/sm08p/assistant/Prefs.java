@@ -129,7 +129,8 @@ final class Prefs implements Account.Store {
     /** The page can be older than the sensors that were found in the meantime. */
     void setUi(JSONObject ui) {
         JSONObject old = ui();
-        if (old.optBoolean("found") && !ui.optBoolean("found")) {
+        if (old.optBoolean("found") && (!ui.optBoolean("found")
+                || ui.optInt("looked", 1) < old.optInt("looked", 1))) {
             keepEnergy(ui, old.optJSONObject("energy"));
         }
         prefs.edit().putString("ui", ui.toString()).apply();
@@ -137,7 +138,7 @@ final class Prefs implements Account.Store {
 
     private static void keepEnergy(JSONObject ui, JSONObject energy) {
         try {
-            ui.put("energy", energy).put("found", true);
+            ui.put("energy", energy).put("found", true).put("looked", 2);
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }

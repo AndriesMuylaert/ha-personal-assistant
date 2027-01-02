@@ -34,7 +34,9 @@ public final class Home {
     private static final List<String> MOTION = Arrays.asList("motion", "occupancy", "presence");
     private static final List<String> DOOR = Arrays.asList("door", "garage_door", "opening", "window",
             "garage", "gate");
-    private static final String[] ENERGY = {"use", "solar", "forecast", "ev", "car", "battery", "price"};
+    private static final String[] ENERGY = {"grid", "use", "solar", "forecast", "ev", "car", "battery", "price"};
+    /** Goes up when there is a new kind of sensor to look for. 1 was without the grid. */
+    private static final int LOOKED = 2;
 
     /** Instead of a sensor: the solar forecast that belongs to the Energy dashboard. */
     private static final String DASHBOARD = "dashboard";
@@ -108,7 +110,7 @@ public final class Home {
 
     /**
      * What to show: "on", "rings" (a list of kinds), "calendars" (a list of entities), "no_energy",
-     * "energy" (an entity for each of use, solar, forecast, ev, car, battery and price), and "found".
+     * "energy" (an entity for each of grid, use, solar, forecast, ev, car, battery and price), and "found".
      * Only these are shown. The first time, without "found", they are looked up once and kept in the
      * {@link #store}.
      */
@@ -480,7 +482,7 @@ public final class Home {
 
     /** Makes sure that the sensors are chosen: by the user, or the first time by looking for them. */
     private void settle(Runnable done) {
-        if (starting || options.optBoolean("found")) {
+        if (starting || options.optBoolean("found") && options.optInt("looked", 1) >= LOOKED) {
             done.run();
         } else {
             findEnergy(done);
@@ -492,6 +494,7 @@ public final class Home {
         client.send(Account.json("type", "energy/get_prefs"), new HaClient.Reply() {
             @Override
             void onResult(JSONObject prefs) {
+                String grid = "";
                 String solar = "";
                 boolean sunny = false;
                 String battery = "";
@@ -505,6 +508,9 @@ public final class Home {
                     } else if ("battery".equals(s.optString("type")) && battery.isEmpty()) {
                         battery = text(s, "stat_soc");
                     } else if ("grid".equals(s.optString("type")) && price.isEmpty()) {
+                        JSONArray power = s.optJSONArray("power"); // Also from before 2026.
+                        grid = text(power == null || power.length() == 0 ? s : power.optJSONObject(0),
+                                "stat_rate");
                         JSONArray flows = s.optJSONArray("flow_from"); // Before Home Assistant 2026.
                         price = text(flows == null || flows.length() == 0 ? s
                                 : flows.optJSONObject(0), "entity_energy_price");
@@ -519,20 +525,25 @@ public final class Home {
                         charger = rate;
                     }
                 }
-                finish(solar, charger, battery, price, sunny);
+                finish(grid, solar, charger, battery, price, sunny);
             }
 
             @Override
             void onError(String code, String message) {
-                finish("", "", "", "", false); // No Energy dashboard yet.
+                finish("", "", "", "", "", false); // No Energy dashboard yet.
             }
 
-            private void finish(String solar, String charger, String battery, String price,
-                    boolean sunny) {
+            private void finish(String grid, String solar, String charger, String battery,
+                    String price, boolean sunny) {
+                boolean before = options.optBoolean("found"); // By a version that knew fewer kinds.
                 JSONObject chosen = options.optJSONObject("energy");
                 chosen = chosen == null ? new JSONObject() : chosen;
                 for (String what : ENERGY) {
-                    String id = what.equals("solar") && !solar.isEmpty() ? solar
+                    if (before && !what.equals("grid")) {
+                        continue;
+                    }
+                    String id = what.equals("grid") && !grid.isEmpty() ? grid
+                            : what.equals("solar") && !solar.isEmpty() ? solar
                             : what.equals("ev") && !charger.isEmpty() ? charger
                             : what.equals("battery") && !battery.isEmpty() ? battery
                             : what.equals("forecast") && sunny ? DASHBOARD
@@ -543,6 +554,7 @@ public final class Home {
                 }
                 Account.put(options, "energy", chosen);
                 Account.put(options, "found", true);
+                Account.put(options, "looked", LOOKED);
                 if (store != null) {
                     store.energy(chosen);
                 }
@@ -576,6 +588,8 @@ public final class Home {
 
     static {
         WORDS.put("use", "home|house|huis|consumption|verbruik|usage|load|maison|haus");
+        WORDS.put("grid", "grid|net|p1|p1_meter|dsmr|slimme_meter|smart_meter|power_consumed|power_meter"
+                + "|active_power|actief_vermogen|main_meter|hoofdmeter|pac2200|netafname");
         WORDS.put("solar", "solar|pv|inverter|zon|omvormer|photovoltaic|solaire");
         WORDS.put("forecast", "forecast|solcast|prognose|production_today|estimated.*today");
         WORDS.put("ev", "charger|wallbox|ev|laadpaal|evse|charging|lader|easee|zappi|ohme|openevse");
@@ -603,6 +617,9 @@ public final class Home {
         }
         if (what.equals("battery") && score(text, "car") > 0
                 || (what.equals("use") || what.equals("solar")) && t.matches(".*(batter|accu).*")
+                || what.equals("grid") && t.matches(".*(export|injecti|terug|return|produc|solar|inverter"
+                        + "|omvormer|charger|laad|wallbox|socket|plug|stekker|batter|accu|piek|average"
+                        + "|gemiddeld).*")
                 || what.equals("price") && t.matches(".*(injecti|export|feed|return|terug|gas|lowest"
                         + "|highest|next|last|average|gemiddeld|min_|block|cost|saving|charging).*")) {
             return 0;
@@ -1132,7 +1149,8 @@ public final class Home {
                 }
                 done.ready(Account.json("sensors", sensors, "calendars", calendars,
                         "energy", options.has("energy") ? options.optJSONObject("energy") : new JSONObject(),
-                        "found", options.optBoolean("found"), "starting", starting));
+                        "found", options.optBoolean("found"), "looked", options.optInt("looked", 1),
+                        "starting", starting));
             }
         });
     }
