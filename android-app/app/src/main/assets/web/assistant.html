@@ -162,9 +162,9 @@ const layout = () => {
   const bw = wide ? clampN(W * .275, 236, 400) : (W - 3 * m) / 2; hud = {w: Math.min(bw, 400), l: m, t: m, big: wide, h: wide ? H - footH - m + 4 : strip - m, fs: wide ? clampN(bw / 17.5, 15, 21) : small ? 14 : 17, none: !wide && !strip}; plan(); hudOld = true;
   const s = small ? 15 : 18; $('rain').width = W; $('rain').height = H; rc.font = `${s - 4}px ui-monospace,Menlo,Consolas,monospace`; const words = rainWords();
   drops = []; for (let i = 0; i * s < W; i++) { const x = i * s, text = wide && (x < m + hud.w + 6 || x > W - m - hud.w - 20); if (!text) drops.push({x, top: wide ? 0 : strip, y: strip - Math.random() * H * .8, v: s * (.5 + Math.random() * .7), s, w: i % 5 < 2 ? words[i * 7 % words.length] : ''}); } // no rain behind text
-  paintRoom(); bodyTint = null;
+  paintRoom(); bodyDone = false; last = 0; // a new size makes the canvas empty: draw at once
 };
-let bodyTint = null, bodyT = 0;
+let bodyDone = false;
 const rainWords = () => LOG.length ? LOG.slice(0, 12).map(e => `${e.n.toLowerCase().replace(/ /g, '_')}=${e.s} `) : ['home '];
 const GLYPH = 'アイウエオカキクケコサシスセソタチツテトナニヌネノ0123456789';
 const stepRain = () => { if (!look.rain) { rc.clearRect(0, 0, W, H); return; } rc.globalCompositeOperation = 'destination-out'; rc.fillStyle = 'rgba(0,0,0,.09)'; rc.fillRect(0, 0, W, H); rc.globalCompositeOperation = 'source-over'; for (const d of drops) { const b = Math.floor(d.y / d.s); d.y += d.v * [.5, 1, 1.7][look.busy]; const a = Math.floor(d.y / d.s); if (a !== b && d.y > d.top + d.s) { rc.fillStyle = d.w ? '#8fdcff' : Math.random() < .1 ? '#c8f0ff' : '#2382c8'; rc.fillText(d.w ? d.w[a % d.w.length] : GLYPH[Math.random() * GLYPH.length | 0], d.x, a * d.s); } if (d.y > H + 40) d.y = d.top - Math.random() * H * .5; } };
@@ -255,8 +255,9 @@ const frame = ms => {
   for (const k in head) head[k] += (aim[k] - head[k]) * (1 - Math.exp(-dt * 7));
   const gz = M.gaze || [0, 0]; gaze[0] += (gz[0] + glance[0] * .22 + dart[0] - gaze[0]) * (1 - Math.exp(-dt * 16)); gaze[1] += (gz[1] - glance[1] * .12 + dart[1] - gaze[1]) * (1 - Math.exp(-dt * 16));
   for (let i = 0; i < 3; i++) tint[i] += (M.tint[i] - tint[i]) * (1 - Math.exp(-dt * 4)); energy += (e - energy) * (1 - Math.exp(-dt * 12)); glow = .85 + .12 * Math.sin(t * 1.8) + energy * .7; pupil += ((mood === 'Happy' || mood === 'Listening' ? .18 : mood === 'Surprised' ? .11 : .15) - pupil) * .08;
+  // Her body borrows the canvas of her head for a moment. So only once, and always before the head.
+  if (av && !bodyDone) { bodyDone = true; av.body($('body'), view.body, [.06, .55, 1]); }
   if (av) av.draw({...face, blinkL: Math.max(face.blinkL, bl), blinkR: Math.max(face.blinkR, bl)}, head, gaze, view.gl, t, glow, tint, pupil);
-  if (av && (!bodyTint || ms - bodyT > 250 && tint.some((v, i) => Math.abs(v - bodyTint[i]) > .05))) { bodyT = ms; bodyTint = tint.slice(); av.body($('body'), view.body, tint); } // in the colour of her mood
   const P = SPEED[quality]; // at most one of these for each picture, and the one that waits longest
   if (hudOld || ms - hudT > (ms < freshUntil ? 200 : 5000)) { hudT = ms; hudOld = false; texts(ms); } else { const a = (ms - ringT) / P.rings, b = (ms - rainT) / P.rain; if (a > 1 && a >= b) { ringT = ms; rings(t, tint, energy); } else if (b > 1) { rainT = ms; stepRain(); } }
   count++;

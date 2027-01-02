@@ -27,6 +27,6 @@ dalvik-exchange --dex --min-sdk-version=26 --output="$OUT/classes.dex" "$OUT/cla
 (cd "$OUT" && aapt add app.apk classes.dex > /dev/null)
 zipalign -f 4 "$OUT/app.apk" "$OUT/aligned.apk"
 apksigner sign --ks signing.p12 --ks-type PKCS12 --ks-key-alias assistant --ks-pass pass:sm08p-assistant \
-    --out ../Personal-Assistant-for-Android-Tablet.apk "$OUT/aligned.apk"
-rm -f ../Personal-Assistant-for-Android-Tablet.apk.idsig
-echo "Built Personal-Assistant-for-Android-Tablet.apk $VERSION"
+    --out ../Personal-Assistant-for-Android.apk "$OUT/aligned.apk"
+rm -f ../Personal-Assistant-for-Android.apk.idsig
+echo "Built Personal-Assistant-for-Android.apk $VERSION"

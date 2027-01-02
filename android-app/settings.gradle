@@ -4,5 +4,5 @@ pluginManagement {
 dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
-rootProject.name = "Personal Assistant for Android Tablet"
+rootProject.name = "Personal Assistant for Android"
 include ":app"

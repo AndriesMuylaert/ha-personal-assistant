@@ -1,6 +1,6 @@
 {
   "domain": "voice_satellite_android",
-  "name": "Personal Assistant for Android Tablet",
+  "name": "Personal Assistant for Android",
   "after_dependencies": ["mcp_server"],
   "codeowners": ["@AndriesMuylaert"],
   "config_flow": true,
@@ -11,5 +11,5 @@
   "issue_tracker": "https://github.com/AndriesMuylaert/voice-satellite-android/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "2.1.0"
+  "version": "2.0.0"
 }

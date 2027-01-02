@@ -3,7 +3,7 @@
   <img alt="Personal Assistant" src="custom_components/voice_satellite_android/brand/logo.png" width="300">
 </picture>
 
-# Personal Assistant for Android Tablet
+# Personal Assistant for Android
 
 [![Open your Home Assistant instance and add this repository to HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=AndriesMuylaert&repository=voice-satellite-android&category=integration)
 
@@ -35,7 +35,7 @@ Turns a YC-SM08P Android wall tablet into a personal assistant with a face, for 
 | 2. Download the integration with HACS, and restart Home Assistant | [![Open this repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=AndriesMuylaert&repository=voice-satellite-android&category=integration) |
 | 3. Add the integration | [![Add the integration to Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=voice_satellite_android) |
 | 4. Optional: add the MCP server, to get buttons for your devices in the assistant | [![Add the MCP server](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=mcp_server) |
-| 5. Install the app on the tablet | [Download the APK](https://github.com/AndriesMuylaert/voice-satellite-android/raw/main/Personal-Assistant-for-Android-Tablet.apk) |
+| 5. Install the app on the tablet | [Download the APK](https://github.com/AndriesMuylaert/voice-satellite-android/raw/main/Personal-Assistant-for-Android.apk) |
 
 The steps are explained [below](#before-you-start-a-voice-assistant-in-home-assistant).
 
@@ -103,8 +103,8 @@ There are two parts:
 
 | Part | What it does |
 |---|---|
-| **Personal Assistant** app (`Personal-Assistant-for-Android-Tablet.apk`) | The app on the tablet. It works on its own with the basics. |
-| **Personal Assistant for Android Tablet** (`custom_components/voice_satellite_android`) | The integration, installable with HACS. It makes the tablet a real voice satellite: timers, announcements, an assistant for each wake word, and settings in Home Assistant. |
+| **Personal Assistant** app (`Personal-Assistant-for-Android.apk`) | The app on the tablet. It works on its own with the basics. |
+| **Personal Assistant for Android** (`custom_components/voice_satellite_android`) | The integration, installable with HACS. It makes the tablet a real voice satellite: timers, announcements, an assistant for each wake word, and settings in Home Assistant. |
 
 ## Before you start: a voice assistant in Home Assistant
 
@@ -120,9 +120,9 @@ With HACS:
 
 1. [![Open this repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=AndriesMuylaert&repository=voice-satellite-android&category=integration)
    Or in HACS, open the three-dot menu, choose **Custom repositories**, and add `https://github.com/AndriesMuylaert/voice-satellite-android` with type **Integration**.
-2. Download **Personal Assistant for Android Tablet** and restart Home Assistant.
+2. Download **Personal Assistant for Android** and restart Home Assistant.
 3. [![Add the integration to Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=voice_satellite_android)
-   Or go to **Settings > Devices & services > Add integration** and search for **Personal Assistant for Android Tablet**. There is nothing to fill in.
+   Or go to **Settings > Devices & services > Add integration** and search for **Personal Assistant for Android**. There is nothing to fill in.
 
 Without HACS: copy `custom_components/voice_satellite_android` into the `custom_components` folder next to your `configuration.yaml`, restart, and do step 3.
 
@@ -144,7 +144,7 @@ So skip this step if you only want to talk.
 
 The tablet needs Android 8.0 or newer. You find the version under **Settings > About tablet**.
 
-1. Copy [Personal-Assistant-for-Android-Tablet.apk](Personal-Assistant-for-Android-Tablet.apk) to the tablet and open it, or run `adb install Personal-Assistant-for-Android-Tablet.apk`. Allow installing from this source if Android asks.
+1. Copy [Personal-Assistant-for-Android.apk](Personal-Assistant-for-Android.apk) to the tablet and open it, or run `adb install Personal-Assistant-for-Android.apk`. Allow installing from this source if Android asks.
 2. Open **Personal Assistant** and allow these three. All are needed:
    - **Use the microphone**, to hear you.
    - **Show on top of other apps**, to bring the assistant to the foreground over your dashboard.

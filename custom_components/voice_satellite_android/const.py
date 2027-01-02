@@ -1,4 +1,4 @@
-"""Constants for the Personal Assistant for Android Tablet integration."""
+"""Constants for the Personal Assistant for Android integration."""
 
 DOMAIN = "voice_satellite_android"
 CONF_TABLETS = "tablets"
