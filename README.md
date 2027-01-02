@@ -17,7 +17,7 @@ Turns an Android wall tablet into a personal assistant with a face, for your own
 
 > *Android* is a trademark of Google LLC. *SM08P* and *YC-SM08P* are product names of Portworld (Sunworld) Technology Co., Ltd. This is an independent community project, not affiliated with or endorsed by Google, Portworld, the Home Assistant project or the Open Home Foundation. Use it at your own risk.
 
-![An android woman with a glowing headset answers a question. Around her: the time, the calendar, recent changes, solar power, home usage and a car that charges](docs/avatar.jpg)
+![An android woman with a glowing headset answers a question. Around her: the time, the calendar, recent changes, and the energy view with grid usage, solar power, batteries and the energy price](docs/avatar.jpg)
 
 ## Requirements
 
@@ -48,10 +48,11 @@ The assistant appears **on top of your dashboard**, as in these pictures. Androi
 She looks at you, moves her mouth with the sound of her voice, and shows what she does: listening, thinking, happy when it worked, concerned when it did not. Everything behind her comes from your Home Assistant:
 
 - **The rings** are the last 24 hours, with now at the top. A bright part is a time when something was on: a light, the heating, a media player, or motion.
-- **On the left**: the time and the calendars you choose. Below them, free in the room, what changed last.
-- **On the right**: solar power with the forecast, home usage, the EV charger and the battery of the car. You only see what you have.
+- **On the left**: the time and the calendars you choose. Below them, free in the room, what just changed. Each change leaves after a minute, or after 3, 5 or 10 if you choose so.
+- **On the right**: what you take from the grid, home usage, the heat pump, solar power with the forecast, the home battery, the energy price of today, the charge of the car and the EV charger. You only see what you have and choose.
+- **The battery in her chest** is the one of the tablet.
 
-Two hexagons are always there. **Configuration** opens the settings. **Keep in front** lets her stay on the screen, also without a conversation: then touch her to talk, and touch the hexagon again to go back to your dashboard.
+The hexagon **Configuration** opens the settings. There, **Avatar in front** lets her stay on the screen, also without a conversation: then touch her to talk.
 
 | On an upright tablet | As a screensaver |
 |---|---|
@@ -83,7 +84,7 @@ Open the app from its icon for the settings. Each hexagon shows whether it is re
 | **Avatar or Siri look** | The look, and what happens when nobody touches the screen for 1, 5, 10 or 30 minutes: nothing, the avatar, or a black screen. |
 | **MCP devices** | Which kinds of devices appear as buttons: lights, media players, cameras, groups, switches and more. |
 | **History background** | What the rings show, how long a change stays in the list (1, 3, 5 or 10 minutes), and how busy the background is. |
-| **Energy** | The sensors: grid usage, home usage, heat pump, solar and its forecast, home battery, EV charger, car charge and the energy price of today. The first time they are filled in from your Energy dashboard, or found by name. After that, the view shows exactly what is chosen here. Grid usage turns red above the power that you choose, and is negative while you deliver back. Batteries are green, orange from 50% and red from 20%. The price graph works with every sensor that keeps the prices of the day in its details, and with Nord Pool. |
+| **Energy** | The sensors: grid usage, home usage, heat pump, solar and its forecast, home battery, EV charger, car charge and the energy price of today. The first time they are filled in from your Energy dashboard, or found by name. After that, the view shows exactly what is chosen here. Grid usage turns red above the power that you choose, and is negative while you deliver back. Batteries are green, orange from 50% and red from 20%. A car that sleeps keeps its last known charge. The price graph works with every sensor that keeps the prices of the day in its details, and with Nord Pool. |
 | **Avatar in front** | Let her stay on the screen. |
 | **Calendar** | Which calendars appear, with or without titles. None at first, because everyone in the room can read them. |
 
@@ -163,7 +164,7 @@ The tablet appears in Home Assistant by itself. Repeat this for each tablet. Aft
 |---|---|
 | Say a wake word, or tap the round button | Start talking. You can drag the button anywhere. |
 | Tap the microphone (or the orb) while you talk | End your sentence now. |
-| Tap the avatar, or outside the cards | Close the assistant. |
+| Tap the avatar, or outside the cards | Close the assistant. With **Avatar in front** on, and nobody talking: start talking. |
 | Tap a camera in the list of devices | See its picture. |
 | Touch the screensaver or the black screen | Go back to your dashboard. |
 | Say a wake word while the screen is black | She comes back and listens. |
@@ -239,8 +240,9 @@ To use your own model, replace a `.tflite` and `.json` pair in `android-app/app/
 - **It does not react to the wake word.** Open the app and look at the bar under **Wake words** while you say it. If it says there is no sound, another app is using the microphone, or Android blocks it. Check the three permissions, and restart the tablet.
 - **"Home Assistant can't understand speech yet" or "can't speak yet".** The assistant misses a speech engine. See [Before you start](#before-you-start-a-voice-assistant-in-home-assistant).
 - **It understands you, but does nothing.** Expose the device under **Settings > Voice assistants > Expose**.
-- **No car charge or another number in the energy view.** Choose the sensor in **Energy** in the app. A car that sleeps keeps its last known percentage of the past 10 days.
+- **A number is missing in the energy view.** It shows exactly the sensors under **Energy** in the app, so choose the sensor there. Power needs a sensor in W or kW. A car that sleeps keeps its last known percentage of the past 10 days.
 - **No button after a spoken command.** Check in **MCP devices** in the app that the buttons are on, and the kind of the device too. A lamp behind a switch is a switch. If your AI assistant only answers with text, also add the MCP server (step 2) and expose the device.
+- **A change does not appear in the list.** Choose its kind under **History background**. Doors and locks, covers and switches are off at first, and a lamp behind a switch is a switch.
 - **No devices when you open it by touch.** Add the MCP server (step 2), and expose the devices. Then check **MCP devices** in the app: only the kinds that are on there appear.
 - **The app cannot find Home Assistant.** Type the IP address, like `192.168.1.10`. Android 11 often cannot find names that end in `.local`.
 - **The Siri look appears instead of the avatar.** Update **Android System WebView** and restart the tablet. Under **Avatar or Siri look** you see the reason.
