@@ -167,6 +167,9 @@ public final class HaClient {
             reply.onEvent(event == null ? new JSONObject() : event);
         } else if (m.optBoolean("success", true)) {
             JSONObject result = m.optJSONObject("result");
+            if (m.optJSONArray("result") != null) { // Some answers are a list.
+                result = Account.json("list", m.optJSONArray("result"));
+            }
             reply.onResult(result == null ? new JSONObject() : result);
         } else {
             replies.remove(id);

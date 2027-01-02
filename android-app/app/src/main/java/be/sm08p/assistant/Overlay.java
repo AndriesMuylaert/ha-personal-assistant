@@ -3,6 +3,8 @@ package be.sm08p.assistant;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.PixelFormat;
+import android.os.Handler;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.text.InputType;
 import android.view.Gravity;
@@ -34,6 +36,25 @@ final class Overlay {
     private Screen screen;
     private View button;
     private WindowManager.LayoutParams buttonPlace;
+    private final Handler handler = new Handler();
+    /** Null for the Siri look. */
+    private Avatar avatar;
+    private boolean saver;
+    /** Notices touches anywhere, without taking them. Only for the screensaver. */
+    private View watcher;
+    private final Runnable startSaver = new Runnable() {
+        @Override
+        public void run() {
+            PowerManager power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+            if (avatar == null || MainActivity.visible || !power.isInteractive()
+                    || assistant.phase != Phase.HIDDEN) {
+                waitForSaver();
+                return;
+            }
+            saver = true;
+            update();
+        }
+    };
 
     Overlay(Context context, Assistant assistant, Microphone microphone, Prefs prefs) {
         this.context = context;
@@ -47,9 +68,141 @@ final class Overlay {
         return android.provider.Settings.canDrawOverlays(context);
     }
 
+    /** Uses the chosen look. */
+    void settingsChanged() {
+        boolean wanted = prefs.avatar() && Avatar.problem.isEmpty();
+        if (wanted && avatar == null) {
+            avatar = new Avatar(context, assistant, microphone, prefs, new Avatar.Listener() {
+                @Override
+                public void tapped(String what, int index) {
+                    touched(what, index);
+                }
+
+                @Override
+                public void broken() {
+                    AssistantService.instance.uiChanged(); // Goes on with the Siri look.
+                }
+            });
+            if (avatar.view() == null) {
+                avatar = null;
+            }
+        } else if (!wanted && avatar != null) {
+            closeScreen();
+            avatar.destroy();
+            avatar = null;
+        } else if (avatar != null) {
+            avatar.look();
+        }
+        watch(avatar != null && prefs.ui().optBoolean("saver"));
+    }
+
+    void homeChanged() {
+        if (avatar != null) {
+            avatar.homeChanged();
+        }
+    }
+
+    private void closeScreen() {
+        saver = false;
+        if (screen != null) {
+            Screen old = screen;
+            screen = null;
+            old.removeAllViews();
+            windows.removeView(old);
+        }
+    }
+
+    private void watch(boolean on) {
+        handler.removeCallbacks(startSaver);
+        if (!on || !allowed(context)) {
+            saver = false;
+            if (watcher != null) {
+                windows.removeView(watcher);
+                watcher = null;
+            }
+            return;
+        }
+        if (watcher == null) {
+            watcher = new View(context) {
+                @Override
+                public boolean onTouchEvent(MotionEvent e) {
+                    waitForSaver();
+                    return false;
+                }
+            };
+            WindowManager.LayoutParams place = new WindowManager.LayoutParams(1, 1, TYPE_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                            | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+                    PixelFormat.TRANSLUCENT);
+            place.gravity = Gravity.TOP | Gravity.LEFT;
+            try {
+                windows.addView(watcher, place);
+            } catch (WindowManager.BadTokenException e) {
+                watcher = null;
+            }
+        }
+        waitForSaver();
+    }
+
+    private void waitForSaver() {
+        handler.removeCallbacks(startSaver);
+        if (watcher != null && !saver) {
+            handler.postDelayed(startSaver, 60000L * Math.max(1, prefs.ui().optInt("mins", 5)));
+        }
+    }
+
+    /** A touch on the page of the avatar. */
+    private void touched(String what, int index) {
+        if (what.equals("touched")) {
+            assistant.touched();
+        } else if (what.equals("stop")) {
+            assistant.stopAlarm();
+        } else if (what.equals("keyboard")) {
+            assistant.setTyping(!assistant.typing);
+        } else if (what.equals("talk")) {
+            talk();
+        } else if (what.equals("tile") && index < assistant.tiles.size()) {
+            Tile tile = assistant.tiles.get(index);
+            if (tile.domain.equals("camera")) {
+                assistant.look(tile, new Assistant.Picture() {
+                    @Override
+                    public void ready(byte[] jpeg) {
+                        if (avatar != null) {
+                            avatar.picture(jpeg);
+                        }
+                    }
+                });
+            } else {
+                assistant.toggle(tile);
+            }
+        } else if (what.equals("close")) {
+            assistant.stopAlarm();
+            if (assistant.phase != Phase.HIDDEN) {
+                assistant.close();
+            }
+            saver = false;
+            waitForSaver();
+            update();
+        }
+    }
+
+    private void talk() {
+        if (assistant.phase == Phase.LISTENING) {
+            assistant.finishSentence();
+        } else {
+            assistant.wake(null);
+        }
+    }
+
     /** Call after every change. */
     void update() {
-        boolean open = assistant.phase != Phase.HIDDEN || assistant.isRinging();
+        boolean busy = assistant.phase != Phase.HIDDEN || assistant.isRinging();
+        if (busy) { // After a conversation, the waiting starts again.
+            saver = false;
+            waitForSaver();
+        }
+        boolean open = busy || saver;
         if (!allowed(context)) {
             return;
         }
@@ -64,6 +217,9 @@ final class Overlay {
         }
         if (screen != null) {
             screen.changed(open);
+        }
+        if (avatar != null) {
+            avatar.show(screen != null, saver);
         }
         showButton(!open && prefs.button());
     }
@@ -115,9 +271,11 @@ final class Overlay {
 
     void remove() {
         showButton(false);
-        if (screen != null) {
-            windows.removeView(screen);
-            screen = null;
+        watch(false);
+        closeScreen();
+        if (avatar != null) {
+            avatar.destroy();
+            avatar = null;
         }
     }
 
@@ -193,10 +351,17 @@ final class Overlay {
         private float downY;
         private float downScroll;
         private boolean dragging;
+        /** The page with the avatar. Null for the Siri look, which is drawn here. */
+        private View page;
 
         Screen(Context context) {
             super(context);
             setWillNotDraw(false);
+            if (avatar != null) {
+                page = avatar.view();
+                page.setAlpha(0);
+                addView(page, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            }
         }
 
         void changed(boolean nowOpen) {
@@ -226,8 +391,12 @@ final class Overlay {
                             * (float) Math.sin((now - born) / 310.0) : 0;
             voice += (loud - voice) * Math.min(1, step * 12);
             float smooth = shown * shown * (3 - 2 * shown);
-            painter.draw(canvas, getWidth(), getHeight(), assistant, (now - born) / 1000f, smooth,
-                    dark, voice);
+            if (page != null) {
+                page.setAlpha(smooth);
+            } else {
+                painter.draw(canvas, getWidth(), getHeight(), assistant, (now - born) / 1000f,
+                        smooth, dark, voice);
+            }
             if (!open && shown <= 0) {
                 if (!removed) {
                     removed = true;
@@ -241,7 +410,9 @@ final class Overlay {
                 return;
             }
             // About 30 frames per second is smooth enough, and keeps the tablet cool.
-            postInvalidateDelayed(shown < 1 || dragging ? 0 : 33);
+            if (page == null || shown < 1 || !open) {
+                postInvalidateDelayed(shown < 1 || dragging ? 0 : 33);
+            }
         }
 
         private float move(float from, float to, float by) {
@@ -257,8 +428,12 @@ final class Overlay {
                 invalidate();
                 return;
             }
+            removeAllViews(); // The avatar stays loaded for the next time.
             windows.removeView(this);
             screen = null;
+            if (avatar != null) {
+                avatar.show(false, false);
+            }
         }
 
         @Override
@@ -310,11 +485,7 @@ final class Overlay {
             }
             switch (target.kind) {
                 case ORB:
-                    if (assistant.phase == Phase.LISTENING) {
-                        assistant.finishSentence();
-                    } else {
-                        assistant.wake(null);
-                    }
+                    talk();
                     break;
                 case KEYBOARD:
                     assistant.setTyping(!assistant.typing);

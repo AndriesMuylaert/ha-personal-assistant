@@ -6,7 +6,8 @@ import java.util.List;
 /** One device on the screen. */
 public final class Tile {
     private static final List<String> SWITCHABLE =
-            Arrays.asList("light", "switch", "fan", "input_boolean", "cover");
+            Arrays.asList("light", "switch", "fan", "input_boolean",
+            "cover", "group", "media_player", "scene", "vacuum");
 
     public final String name;
     public final String domain;
@@ -23,7 +24,8 @@ public final class Tile {
     }
 
     public boolean isOn() {
-        return state.equals("on") || state.equals("open");
+        return state.equals("on") || state.equals("open") || state.equals("playing")
+                || state.equals("cleaning");
     }
 
     /** Locks, alarms and the like are only shown: one wrong tap should not open a door. */

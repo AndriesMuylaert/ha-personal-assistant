@@ -1,7 +1,7 @@
 {
   "type": "micro",
   "wake_word": "Hey Home",
-  "author": "Voice Satellite for Android Tablet",
+  "author": "Personal Assistant for Android Tablet",
   "website": "https://github.com/AndriesMuylaert/voice-satellite-android",
   "model": "hey_home.tflite",
   "trained_languages": ["en"],

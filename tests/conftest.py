@@ -139,6 +139,15 @@ class Tablet:
         raise AssertionError(f"Never saw {wanted}. Saw: {self.seen[-12:]}")
 
 
+    async def until_key(self, key: str) -> Any:
+        """Wait for the next report with this name."""
+        async with asyncio.timeout(15):
+            while line := await self.process.stdout.readline():
+                if line.startswith(b"{") and key in (event := json.loads(line)):
+                    return event[key]
+        raise AssertionError(f"Never saw {key}")
+
+
 @pytest.fixture(scope="session")
 def java_classes(tmp_path_factory: pytest.TempPathFactory) -> str:
     """Compile the parts of the app that do not need Android."""

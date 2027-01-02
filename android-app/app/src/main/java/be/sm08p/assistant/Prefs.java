@@ -3,6 +3,9 @@ package be.sm08p.assistant;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -14,6 +17,14 @@ final class Prefs implements Account.Store {
     /** The wake words in the app: file name in assets/wake, and what you say. */
     static final String[][] WAKE_WORDS = {{"hey_jarvis", "Hey Jarvis"}, {"hey_home", "Hey Home"},
             {"okay_nabu", "Okay Nabu"}, {"hey_mycroft", "Hey Mycroft"}};
+
+    /** Calendars start empty: everyone in the room can read a tablet on the wall. */
+    private static final String DEFAULT_UI = "{\"look\":0,\"saver\":false,\"mins\":5,\"mcp\":true,"
+            + "\"domains\":[\"light\",\"switch\",\"input_boolean\",\"media_player\",\"camera\","
+            + "\"group\",\"cover\",\"fan\"],\"rings\":[\"light\",\"media\",\"heat\",\"motion\"],"
+            + "\"rain\":true,\"busy\":1,\"no_energy\":false,\"energy\":{},\"calendars\":[],"
+            + "\"privacy\":0,\"ledc\":{\"listening\":\"cyan\",\"thinking\":\"magenta\","
+            + "\"speaking\":\"blue\",\"alert\":\"red\"}}";
 
     final SharedPreferences prefs;
 
@@ -104,6 +115,24 @@ final class Prefs implements Account.Store {
 
     void setButton(boolean on) {
         prefs.edit().putBoolean("button", on).apply();
+    }
+
+    /** The look and the background, as the configuration page keeps them. */
+    JSONObject ui() {
+        try {
+            return new JSONObject(prefs.getString("ui", DEFAULT_UI));
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    void setUi(JSONObject ui) {
+        prefs.edit().putString("ui", ui.toString()).apply();
+    }
+
+    /** True for the avatar, false for the Siri look. */
+    boolean avatar() {
+        return ui().optInt("look") == 0;
     }
 
     /** Access key of the SM08P LED Bridge app, or empty. */

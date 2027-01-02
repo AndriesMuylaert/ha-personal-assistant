@@ -66,6 +66,9 @@ public final class Assistant implements HaClient.Listener {
         /** Home Assistant changed a setting. Null or -1 means no change. */
         void settings(Boolean muted, int volume, List<String> wakeWords);
 
+        /** There is news from the house. */
+        void homeChanged();
+
         void log(String message);
     }
 
@@ -78,6 +81,12 @@ public final class Assistant implements HaClient.Listener {
         public List<String> active;
         public boolean muted;
         public int volume;
+        /** The kinds of devices to show as buttons. Null means everything that can be switched. */
+        public List<String> domains;
+        /** How many devices fit on the screen. */
+        public int maxTiles = 6;
+        /** Also show devices that cannot be switched, like cameras. */
+        public boolean showAll;
     }
 
     private static final int LINGER_MS = 6000;
@@ -91,6 +100,8 @@ public final class Assistant implements HaClient.Listener {
     private final HaClient client;
     private final Mcp mcp;
     private final ExecutorService background = Executors.newSingleThreadExecutor();
+    /** What happens in the house, for the background. */
+    public final Home home;
     private final Object audioLock = new Object();
 
     private Info info;
@@ -132,6 +143,12 @@ public final class Assistant implements HaClient.Listener {
         this.info = info;
         client = new HaClient(account, loop, this);
         mcp = new Mcp(account);
+        home = new Home(client, account, loop, background, new Runnable() {
+            @Override
+            public void run() {
+                Assistant.this.device.homeChanged();
+            }
+        });
     }
 
     public void start() {
@@ -161,6 +178,7 @@ public final class Assistant implements HaClient.Listener {
             problem = Problem.NONE;
         }
         register();
+        home.connected();
         device.changed();
     }
 
@@ -209,6 +227,7 @@ public final class Assistant implements HaClient.Listener {
     @Override
     public void onDisconnected(IOException reason) {
         satellite = false;
+        home.disconnected();
         timers.clear();
         device.alarm(false);
         if (reason instanceof Account.LoggedOutException) {
@@ -271,6 +290,13 @@ public final class Assistant implements HaClient.Listener {
         info.volume = volume;
         info.active = wakeWords;
         report("muted", muted, "volume", volume, "active_wake_words", new JSONArray(wakeWords));
+    }
+
+    /** Which kinds of devices become buttons, how many, and also those without a switch. */
+    public void setDevices(List<String> domains, int most, boolean showAll) {
+        info.domains = domains;
+        info.maxTiles = most;
+        info.showAll = showAll;
     }
 
     // ---- Listening ----
@@ -733,7 +759,7 @@ public final class Assistant implements HaClient.Listener {
     }
 
     private void loadHome() {
-        if (!client.isConnected()) {
+        if (!client.isConnected() || info.domains != null && info.domains.isEmpty()) {
             return;
         }
         final int mine = run;
@@ -744,7 +770,7 @@ public final class Assistant implements HaClient.Listener {
                 boolean missing = false;
                 try {
                     for (Tile t : mcp.tiles()) {
-                        if (t.canToggle()) {
+                        if (shown(t.domain) && (t.canToggle() || info.showAll)) {
                             all.add(t);
                         }
                     }
@@ -756,10 +782,14 @@ public final class Assistant implements HaClient.Listener {
                 Collections.sort(all, new Comparator<Tile>() {
                     @Override
                     public int compare(Tile a, Tile b) {
-                        return (b.isOn() ? 1 : 0) - (a.isOn() ? 1 : 0);
+                        return rank(b) - rank(a);
+                    }
+
+                    private int rank(Tile t) {
+                        return t.isOn() ? 2 : t.canToggle() ? 1 : 0;
                     }
                 });
-                showTiles(mine, all.subList(0, Math.min(6, all.size())), missing);
+                showTiles(mine, all.subList(0, Math.min(info.maxTiles, all.size())), missing);
             }
         });
     }
@@ -770,12 +800,15 @@ public final class Assistant implements HaClient.Listener {
             @Override
             public void run() {
                 List<Tile> found = new ArrayList<Tile>();
-                for (int i = 0; i < success.length() && found.size() < 6; i++) {
+                for (int i = 0; i < success.length() && found.size() < info.maxTiles; i++) {
                     JSONObject s = success.optJSONObject(i);
                     if (s == null || !"entity".equals(s.optString("type"))) {
                         continue;
                     }
                     String id = s.optString("id");
+                    if (!shown(id.substring(0, Math.max(0, id.indexOf('.'))))) {
+                        continue;
+                    }
                     try {
                         JSONObject state = Http.get(account.url() + "/api/states/" + id,
                                 account.accessToken());
@@ -786,6 +819,71 @@ public final class Assistant implements HaClient.Listener {
                     }
                 }
                 showTiles(mine, found, false);
+            }
+        });
+    }
+
+    private boolean shown(String domain) {
+        return info.domains == null || info.domains.contains(domain);
+    }
+
+    /** How many devices of each kind the MCP server offers. Null when it is not there. */
+    public void countDevices(final Home.Choices done) {
+        background.execute(new Runnable() {
+            @Override
+            public void run() {
+                JSONObject counts = new JSONObject();
+                String problem = "";
+                try {
+                    for (Tile t : mcp.tiles()) {
+                        Account.put(counts, t.domain, counts.optInt(t.domain) + 1);
+                    }
+                } catch (Mcp.NotInstalledException e) {
+                    problem = "missing";
+                } catch (IOException e) {
+                    problem = "error";
+                }
+                final JSONObject answer = Account.json("counts", counts, "problem", problem);
+                loop.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        mcpMissing = answer.optString("problem").equals("missing");
+                        done.ready(answer);
+                    }
+                });
+            }
+        });
+    }
+
+    /** Receives a picture, or null. */
+    public interface Picture {
+        void ready(byte[] jpeg);
+    }
+
+    /** Takes a picture with a camera in the list of devices. */
+    public void look(Tile tile, final Picture done) {
+        final String id = tile.entityId != null ? tile.entityId : home.find(tile.domain, tile.name);
+        if (id == null || !tile.domain.equals("camera")) {
+            return;
+        }
+        touched();
+        background.execute(new Runnable() {
+            @Override
+            public void run() {
+                byte[] image = null;
+                try {
+                    image = Http.getBytes(account.url() + "/api/camera_proxy/" + id,
+                            account.accessToken());
+                } catch (IOException e) {
+                    device.log("Camera: " + e.getMessage());
+                }
+                final byte[] picture = image;
+                loop.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        done.ready(picture);
+                    }
+                });
             }
         });
     }
@@ -827,8 +925,12 @@ public final class Assistant implements HaClient.Listener {
         }
         device.changed();
         if (tile.entityId != null) {
-            client.send(Account.json("type", "call_service", "domain", "homeassistant",
-                    "service", on ? "turn_on" : "turn_off",
+            boolean media = tile.domain.equals("media_player");
+            boolean vacuum = tile.domain.equals("vacuum");
+            client.send(Account.json("type", "call_service",
+                    "domain", media || vacuum ? tile.domain : "homeassistant",
+                    "service", media ? (on ? "media_play" : "media_pause")
+                            : vacuum ? (on ? "start" : "return_to_base") : on ? "turn_on" : "turn_off",
                     "target", Account.json("entity_id", tile.entityId)), new HaClient.Reply() {
                 @Override
                 void onResult(JSONObject result) {
@@ -867,7 +969,10 @@ public final class Assistant implements HaClient.Listener {
         tile.busy = false;
         if (worked) {
             boolean cover = tile.domain.equals("cover");
-            tile.state = cover ? (on ? "open" : "closed") : (on ? "on" : "off");
+            tile.state = cover ? (on ? "open" : "closed")
+                    : tile.domain.equals("media_player") ? (on ? "playing" : "paused")
+                    : tile.domain.equals("vacuum") ? (on ? "cleaning" : "returning")
+                    : tile.domain.equals("scene") ? "activated" : (on ? "on" : "off");
         }
         device.changed();
     }

@@ -2,8 +2,8 @@
   "config": {
     "step": {
       "user": {
-        "title": "Voice Satellite for Android Tablet",
-        "description": "There is nothing to fill in. After this, open the Voice Satellite app on the tablet and log in to Home Assistant. The tablet then appears here by itself."
+        "title": "Personal Assistant for Android Tablet",
+        "description": "There is nothing to fill in. After this, open the Personal Assistant app on the tablet and log in to Home Assistant. The tablet then appears here by itself."
       }
     },
     "abort": {

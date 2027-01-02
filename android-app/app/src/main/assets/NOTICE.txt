@@ -7,6 +7,10 @@ MicroFrontend.java is a Java port of TensorFlow's microfrontend
 assets/wake/hey_jarvis, okay_nabu and hey_mycroft are microWakeWord models by Kevin Ahrendt, from
   https://github.com/esphome/micro-wake-word-models. Licensed under the Apache License, Version 2.0.
 
+assets/web/face.js, the shape of the avatar, is made from the canonical face model of MediaPipe
+  Copyright The MediaPipe Authors. Licensed under the Apache License, Version 2.0. The proportions,
+  the expressions, the colours and everything around the face are new.
+
 The FFT in MicroFrontend.java is a Java port of KISS FFT:
   Copyright (c) 2003-2010, Mark Borgerding
   All rights reserved.

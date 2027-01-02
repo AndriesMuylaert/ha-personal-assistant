@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Configuration</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<style>
+:root{--ink:#e6f4ff;--dim:#a3c9e4;--cy:#58c8ff;--ok:#5fe3b4;--warn:#ffc266;--edge:rgba(88,200,255,.34);--f:"Roboto","Segoe UI",system-ui,sans-serif;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#03112c;-webkit-tap-highlight-color:transparent;color:var(--ink);font:16px/1.4 var(--f)}
+#app{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 420px;height:100dvh;overflow:hidden}
+#hub{position:relative;overflow:hidden;grid-area:1/1/2/3}
+#side{grid-area:1/2;position:relative;padding:22px 22px 22px 0;min-height:0;display:flex}
+canvas{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;display:block;pointer-events:none}
+#bloom{mix-blend-mode:screen;opacity:.7}
+#top{position:absolute;left:26px;top:18px;font-size:14px;color:var(--dim)}#top b{display:block;color:#fff;font-size:17px;font-weight:600}
+.n{position:absolute;width:calc(var(--r)*1.74);height:calc(var(--r)*2);transform:translate(-50%,-50%);border:0;background:none;color:#fff;cursor:pointer;padding:0;font:500 var(--nf)/1.15 var(--f);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;text-align:center;-webkit-tap-highlight-color:transparent}
+.n svg.h{position:absolute;top:-4px;left:-4px;width:calc(100% + 8px);height:calc(100% + 8px);overflow:visible}
+.n .h path{fill:rgba(5,40,86,.88);stroke:rgba(120,205,255,.75);stroke-width:2;transition:fill .25s,stroke .25s}
+.n:hover .h path{fill:rgba(10,66,132,.95)}
+.n[aria-pressed=true] .h path{fill:#0b7fd6;stroke:#fff;stroke-width:3.5;filter:drop-shadow(0 0 14px rgba(60,180,255,.9))}
+.n:focus-visible{outline:0}.n:focus-visible .h path{stroke:#fff;stroke-width:5}
+.n svg.i{position:relative;width:calc(var(--r)*.56);height:calc(var(--r)*.56);fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.n span{position:relative}
+.n i{position:absolute;right:6%;top:13%;width:20px;height:20px;border-radius:50%;background:#1d9e74;color:#fff;font:700 13px/20px var(--f);border:0;box-shadow:0 0 0 2.5px #052047}
+.n[data-s=warn] i{background:var(--warn);color:#2b1a00}.n[data-s=off] i{background:#50718c}
+.n[data-s=warn] .h path{stroke:var(--warn)}
+#ready{position:absolute;left:50%;transform:translateX(-50%);bottom:20px;white-space:nowrap}
+.badge{display:inline-flex;align-items:center;gap:10px;min-height:46px;padding:0 20px;border-radius:12px;background:#1b8a5f;color:#fff;font:600 17px var(--f);border:0}
+.badge.warn{background:#ffc266;color:#2b1a00;cursor:pointer}
+#panel{width:100%;background:rgba(4,26,58,.86);border:1px solid var(--edge);border-radius:20px;overflow:auto;padding:22px;scrollbar-width:thin;scrollbar-color:#2b6fa3 transparent}
+h1{font-size:23px;font-weight:600;line-height:1.2;text-wrap:balance}
+.lead{color:var(--dim);margin:6px 0 16px}
+h2{font-size:16px;font-weight:600;margin:20px 0 6px}
+.r{display:flex;align-items:center;gap:12px;min-height:54px;border-bottom:1px solid rgba(88,200,255,.15);padding:6px 0}
+.r:last-child{border-bottom:0}
+.r>div:first-child{flex:1;min-width:0}.r small{display:block;color:var(--dim);font-size:14px;line-height:1.35}
+.r .val{color:#fff;font-weight:600;text-align:right;overflow-wrap:anywhere}
+.sw{appearance:none;flex:none;width:52px;height:30px;border-radius:15px;background:#3b5872;position:relative;cursor:pointer;transition:background .2s;margin:7px 0}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .2s}
+.sw:checked{background:#1b9be8}.sw:checked::after{left:25px}
+button.b,a.b{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border-radius:22px;border:1px solid var(--edge);background:rgba(13,60,112,.9);color:#fff;font:600 15px var(--f);cursor:pointer;text-decoration:none}
+button.b:hover,a.b:hover{border-color:#aee6ff}button.b.p{background:#0b7fd6;border-color:#0b7fd6}.wide{width:100%;margin-top:14px}
+button.t{background:none;border:0;color:#8fd6ff;font:500 15px var(--f);min-height:44px;cursor:pointer;padding:0 6px}
+.my{display:inline-flex;align-items:stretch;border-radius:8px;overflow:hidden;text-decoration:none;color:#fff;background:#2c3a47;font:700 13px/1 var(--f);letter-spacing:.03em;min-height:44px;margin:6px 0}
+.my span{display:flex;align-items:center;padding:0 12px}.my span+span{background:#18bcf2;color:#04222e;font-size:15px;padding:0 11px}
+.my:hover{filter:brightness(1.12)}
+.mys{display:flex;flex-wrap:wrap;gap:2px 10px}
+:where(button,a,input,select):focus-visible{outline:2px solid #fff;outline-offset:2px}
+.seg{display:flex;background:rgba(2,14,34,.7);border-radius:14px;padding:4px;gap:4px}
+.seg button{flex:1;min-height:44px;border:0;border-radius:11px;background:none;color:var(--dim);font:600 15px/1.2 var(--f);cursor:pointer;padding:4px 6px}.seg button[aria-pressed=true]{background:#0b7fd6;color:#fff}
+input[type=range]{width:100%;accent-color:#2aa8f2;height:44px;cursor:pointer}
+select,input[type=text]{min-height:44px;border-radius:10px;border:1px solid var(--edge);background:#07284f;color:#fff;font:500 15px var(--f);padding:0 10px;max-width:190px}
+.ch{display:flex;flex-wrap:wrap;gap:8px}.ch button{min-height:44px;border-radius:22px;border:1px solid var(--edge);background:transparent;color:var(--ink);font:500 15px var(--f);padding:0 15px;cursor:pointer}.ch button[aria-pressed=true]{background:#0b7fd6;border-color:#7fd0ff}
+.looks{display:grid;grid-template-columns:1fr 1fr;gap:12px}.looks button{border:2px solid var(--edge);border-radius:16px;background:rgba(2,14,34,.55);color:#fff;font:600 16px var(--f);padding:0 0 12px;cursor:pointer;overflow:hidden}.looks button[aria-pressed=true]{border-color:#7fd8ff;box-shadow:0 0 20px rgba(50,170,255,.45)}
+.looks img,.looks div{display:block;width:100%;height:116px;margin-bottom:10px;object-fit:cover;background:#052452}
+.orb{background:radial-gradient(circle at 50% 50%,#fff 0 5%,#77e0ff 14%,#5b6cff 24%,#e055c8 32%,transparent 43%),linear-gradient(#06224c,#03112c)!important}
+.sww{display:flex;gap:7px}.sww button{width:30px;height:44px;border:0;background:none;padding:0;cursor:pointer;display:grid;place-items:center}.sww i{width:24px;height:24px;border-radius:50%;border:2px solid transparent;box-shadow:0 0 0 1px rgba(255,255,255,.35)}.sww button[aria-pressed=true] i{box-shadow:0 0 0 3px #fff}
+.note{font-size:14px;color:var(--dim);margin-top:14px}
+.meter{height:10px;border-radius:5px;background:rgba(88,200,255,.16);overflow:hidden;margin-top:12px}.meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,#1b8fe0,#7fe0ff)}
+@media (max-width:899px),(max-aspect-ratio:1/1){
+ html,body{height:auto}#app{display:block;height:auto;overflow:visible}#hub{height:min(62dvh,760px);min-height:470px}#side{padding:0 14px 24px;margin-top:-2px}#panel{overflow:visible;padding:18px}
+ #top{left:0;right:0;text-align:center;top:10px}#ready{bottom:8px}
+}
+@media (max-width:600px){.badge{font-size:15px;min-height:44px;padding:0 14px}.n i{width:17px;height:17px;font-size:13px;line-height:17px;right:0;top:9%}#top span{display:none}}
+</style>
+</head>
+<body>
+<div id="app">
+ <div id="hub"><canvas id="bg" aria-hidden="true"></canvas><canvas id="av" role="img" aria-label="The assistant's avatar"></canvas><canvas id="bloom" aria-hidden="true"></canvas>
+  <div id="top"><b>Personal Assistant</b><span>for Android Tablet</span></div>
+  <div id="nodes" role="group" aria-label="Settings"></div><div id="ready"></div></div>
+ <div id="side"><main id="panel" tabindex="-1"></main></div>
+</div>
+<script src="face.js"></script>
+<script src="avatar.js"></script>
+<script>
+'use strict';
+// For older versions of Android System WebView.
+if (!Element.prototype.replaceChildren) Element.prototype.replaceChildren = function (...kids) { while (this.lastChild) this.lastChild.remove(); this.append(...kids); };
+if (!Array.prototype.flatMap) { Array.prototype.flatMap = function (f) { return [].concat(...this.map(f)); }; Array.prototype.flat = function (d = 1) { return this.reduce((a, x) => a.concat(Array.isArray(x) && d > 1 ? x.flat(d - 1) : x), []); }; }
+/* global Avatar, FACE, Tablet */
+// The configuration. The app gives all settings with Tablet.get() and keeps each change with
+// Tablet.set(). Opened in a browser, it shows example settings.
+const $ = i => document.getElementById(i), still = matchMedia('(prefers-reduced-motion: reduce)').matches, cl = (x, a, b) => Math.max(a, Math.min(b, x));
+// small builder: el('div.r', {props}, children)
+const el = (t, p = {}, ...k) => { const [n, ...c] = t.split('.'), e = document.createElement(n); e.className = c.join(' '); for (const q in p) q.startsWith('on') ? e[q] = p[q] : q in e && q !== 'style' ? e[q] = p[q] : e.setAttribute(q, p[q]); e.append(...k.flat().filter(x => x != null && x !== false)); return e; };
+const real = typeof Tablet !== 'undefined';
+const EXAMPLE = {name: 'Living room tablet', version: '2.0.0', words: [{id: 'hey_jarvis', n: 'Hey Jarvis', on: true}, {id: 'hey_home', n: 'Hey Home', on: false}, {id: 'okay_nabu', n: 'Okay Nabu', on: true}, {id: 'hey_mycroft', n: 'Hey Mycroft', on: false}], sens: 1, vol: 65, chime: true, mute: false, button: true, led: true,
+  ui: {look: 0, saver: false, mins: 5, mcp: true, domains: null, rings: ['light', 'media', 'heat', 'motion'], rain: true, busy: 1, no_energy: false, energy: {}, calendars: ['calendar.family'], privacy: 0, ledc: {listening: 'cyan', thinking: 'magenta', speaking: 'blue', alert: 'red'}},
+  status: {mic: true, top: true, bg: false, login: true, url: 'http://192.168.1.10:8123', connected: true, satellite: true, loggedOut: false, led: true, avatar: '', fps: 0}};
+const S = real ? JSON.parse(Tablet.get()) : EXAMPLE, U = S.ui; let ST = S.status;
+// what Home Assistant has: sensors, calendars, and how many devices the MCP server offers
+let LISTS = real ? null : {sensors: [{id: 'sensor.home_power', n: 'Home power', k: 'power'}, {id: 'sensor.inverter', n: 'Solar inverter power', k: 'power'}, {id: 'sensor.wallbox', n: 'Charger power', k: 'power'}, {id: 'sensor.forecast', n: 'Energy production today', k: 'energy'}, {id: 'sensor.car', n: 'Car battery level', k: 'battery'}], calendars: [{id: 'calendar.family', n: 'Family'}, {id: 'calendar.waste', n: 'Waste collection'}, {id: 'calendar.work', n: 'Work'}], energy: {use: 'sensor.home_power', solar: 'sensor.inverter', ev: 'sensor.wallbox', car: 'sensor.car'}, dashboard: true};
+let MCP = real ? null : {problem: '', counts: {light: 12, switch: 7, input_boolean: 2, media_player: 4, camera: 3, group: 5, cover: 6, climate: 3, fan: 2, scene: 8, sensor: 40, binary_sensor: 6, lock: 1}};
+const save = (k, v) => { if (real) Tablet.set(k, JSON.stringify(v)); }, saveUi = () => save('ui', U), act = (a, b) => { if (real) Tablet.act(a, b || ''); };
+const DOM = [['Lights', ['light'], 1], ['Switches', ['switch', 'input_boolean'], 1], ['Media players', ['media_player'], 1], ['Cameras', ['camera'], 1], ['Groups', ['group'], 1], ['Covers and blinds', ['cover'], 1], ['Climate', ['climate'], 0], ['Fans', ['fan'], 1], ['Scenes', ['scene'], 0], ['Sensors', ['sensor', 'binary_sensor'], 0], ['Vacuums', ['vacuum'], 0], ['Locks', ['lock'], 0, 'Only shown, never opened by a tap'], ['Alarm panels', ['alarm_control_panel'], 0, 'Only shown, never switched by a tap']];
+if (!U.domains) U.domains = DOM.filter(d => d[2]).flatMap(d => d[1]);
+const hasDom = d => d[1].every(x => U.domains.includes(x)), setDom = (d, on) => { U.domains = U.domains.filter(x => !d[1].includes(x)).concat(on ? d[1] : []); saveUi(); };
+const has = (L, x) => L.includes(x), flip = (L, x, on) => { const i = L.indexOf(x); if (on && i < 0) L.push(x); if (!on && i >= 0) L.splice(i, 1); };
+const swf = (title, sub, on, set) => el('label.r', {}, el('div', {}, title, sub && el('small', {}, sub)), el('input.sw', {type: 'checkbox', checked: on, onchange: e => { set(e.target.checked); refresh(); }}));
+const val = (a, b) => el('div.r', {}, el('div', {}, a), el('div.val', {}, b));
+const seg = (L, v, set) => el('div.seg', {role: 'group'}, L.map((t, i) => el('button', {type: 'button', 'aria-pressed': i === v, onclick: () => { set(i); refresh(); open(cur); }}, t)));
+const my = (t, url) => el('a.my', {href: 'https://my.home-assistant.io/redirect/' + url, target: '_blank', rel: 'noopener', onclick: e => { if (real) { e.preventDefault(); act('browse', url); } }}, el('span', {}, t), el('span', {}, 'MY'));
+const ok = t => el('div.badge', {style: 'width:100%'}, '✓  ' + t), bad = t => el('div.badge.warn', {style: 'width:100%;cursor:default'}, t);
+const COL = {red: '#ff3b30', yellow: '#ffd60a', green: '#30d158', cyan: '#22d3ee', blue: '#2f6bff', magenta: '#e81cff', white: '#ffffff'};
+const connected = () => ST.login && ST.connected && !ST.loggedOut;
+const I = {home: 'M4 11 12 4l8 7M6 10v9h12v-9M12 19v-5', shield: 'M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6zM9 12l2 2 4-4', mic: 'M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4', vol: 'M4 10v4h4l5 4V6l-5 4zM16 9a4 4 0 0 1 0 6M18.500 6.500a8 8 0 0 1 0 11', led: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 11c.5.500.5 1 .5 2h6c0-1 0-1.500.5-2A6 6 0 0 0 12 3z', face: 'M12 3c-4 0-6 3-6 7 0 5 3 10 6 10s6-5 6-10c0-4-2-7-6-7zM9.500 10.500h.01M14.500 10.500h.01M10 15c1.300 1 2.700 1 4 0', plug: 'M4 5h6v6H4zM14 5h6v6h-6zM4 15h6v4H4zM14 15h6v4h-6z', hist: 'M4 12a8 8 0 1 0 2.500-5.800M4 4v4h4M12 8v4l3 2', bolt: 'M13 3 6 13h5l-1 8 7-10h-5z', cal: 'M5 6h14v14H5zM5 10h14M9 3v4M15 3v4M9 14h2M13 14h2M9 17h2'};
+const wait = t => el('p.note', {}, t || (connected() ? 'Asking Home Assistant…' : 'First connect to Home Assistant.'));
+const N = [
+  {n: 'Home Assistant', s: 'Connect', i: 'home', fix: 'log in to Home Assistant', st: () => !ST.login || ST.loggedOut || !ST.connected ? 'warn' : 'ok', p: () => !ST.login || ST.loggedOut ? [el('h1', {}, 'Home Assistant'), el('p.lead', {}, ST.loggedOut ? 'Home Assistant no longer accepts this login. Please log in again.' : 'Log in once. Your password goes only to Home Assistant, and is not stored here.'), el('button.b.p.wide', {type: 'button', onclick: () => act('login')}, 'Log in')] : [el('h1', {}, 'Home Assistant'), el('p.lead', {}, !ST.connected ? 'Trying to reach Home Assistant. Is the tablet on the same network?' : ST.satellite ? 'This tablet is a voice satellite in Home Assistant.' : 'The assistant works. Add the integration too, for announcements, timers and an assistant for each wake word.'), ST.connected ? ok('Home Assistant connected') : bad('Connecting…'), val('Address', ST.url), val('Integration', ST.satellite ? 'Connected' : 'Not added yet'), val('App version', S.version), el('h2', {}, 'Open or add in Home Assistant'), el('div.mys', {}, ST.satellite ? my('OPEN INTEGRATION ON', 'integration/?domain=voice_satellite_android') : [my('OPEN HACS REPOSITORY ON', 'hacs_repository/?owner=AndriesMuylaert&repository=voice-satellite-android&category=integration'), my('ADD INTEGRATION TO', 'config_flow_start/?domain=voice_satellite_android')], my('OPEN VOICE ASSISTANTS ON', 'voice_assistants/')), el('button.b.p.wide', {type: 'button', onclick: () => act('show')}, 'Show the assistant'), el('button.b.wide', {type: 'button', onclick: () => act('logout')}, 'Log out')]},
+  {n: 'Android permissions', s: 'Android', i: 'shield', fix: 'Android permissions', st: () => ST.mic && ST.top && ST.bg ? 'ok' : 'warn', p: () => [el('h1', {}, 'Android permissions'), el('p.lead', {}, 'The assistant needs these three to hear you and to appear on your dashboard.'), [['mic', 'Use the microphone', 'To hear the wake word and your question'], ['top', 'Show on top of other apps', 'To appear over your dashboard'], ['bg', 'Keep running in the background', 'So that Android does not stop it']].map(([k, a, b]) => el('div.r', {}, el('div', {}, a, el('small', {}, b)), ST[k] ? el('div.val', {style: 'color:var(--ok)'}, '✓ Allowed') : el('button.b.p', {type: 'button', onclick: () => { act('allow', k); if (!real) { ST[k] = true; happy(); refresh(); open(cur); } }}, 'Allow')))]},
+  {n: 'Wake words', s: 'Wake', i: 'mic', st: () => S.mute || !S.words.some(w => w.on) ? 'off' : 'ok', p: () => [el('h1', {}, 'Wake words'), el('p.lead', {}, 'Say one of these to start. They are recognised on the tablet itself.'), S.words.map(w => swf(w.n, w.id === 'hey_home' ? 'Less reliable than the others' : '', w.on, v => { w.on = v; save('words', S.words.filter(x => x.on).map(x => x.id)); })), el('h2', {}, 'How easily it wakes up'), seg(['Strict', 'Normal', 'Eager'], S.sens, v => { S.sens = v; save('sens', v); }), el('h2', {}, 'Test: say a wake word'), el('div.meter', {}, el('i', {id: 'm'})), el('p.note', {id: 'mh'}, S.mute ? 'The microphone is off.' : 'The bar moves when it recognises something.')]},
+  {n: 'Sound and microphone', s: 'Sound', i: 'vol', st: () => S.mute ? 'off' : 'ok', p: () => [el('h1', {}, 'Sound and microphone'), el('p.lead', {}, 'How loud she speaks and when she listens.'), el('h2', {}, 'Volume of the assistant'), el('input', {type: 'range', min: 0, max: 100, value: S.vol, 'aria-label': 'Volume', onchange: e => { S.vol = +e.target.value; save('vol', S.vol); }}), swf('Sound when listening starts and stops', '', S.chime, v => { S.chime = v; save('chime', v); }), swf('Microphone off', 'Only a touch can start the microphone then', S.mute, v => { S.mute = v; save('mute', v); }), swf('Round button on top of other apps', 'Start by touch instead of a wake word', S.button, v => { S.button = v; save('button', v); }), el('div.r', {}, el('div', {}, 'Name of this tablet', el('small', {}, S.name)), el('button.b', {type: 'button', onclick: () => act('name')}, 'Change')), el('p.note', {}, 'You choose the voice itself in Home Assistant:'), my('OPEN VOICE ASSISTANTS ON', 'voice_assistants/')]},
+  {n: 'SM08P light bar', s: 'LED', i: 'led', st: () => S.led ? 'ok' : 'off', p: () => [el('h1', {}, 'SM08P light bar'), el('p.lead', {}, S.led ? 'The light bar shows what she is doing.' : 'Let the light bar show what she is doing. You need the SM08P LED Bridge app, and its access key.'), S.led ? [ST.led === false ? bad('LED Bridge does not answer') : ok('LED Bridge connected'), [['listening', 'Listening'], ['thinking', 'Thinking'], ['speaking', 'Speaking'], ['alert', 'Timer or problem']].map(([k, n]) => el('div.r', {style: 'flex-wrap:wrap'}, el('div', {}, n), el('div.sww', {role: 'group', 'aria-label': n}, Object.keys(COL).map(c => el('button', {type: 'button', title: c, 'aria-label': c, 'aria-pressed': U.ledc[k] === c, onclick: () => { U.ledc[k] = c; saveUi(); act('led', c); flash = {c: COL[c], t: performance.now()}; open(cur); }}, el('i', {style: 'background:' + COL[c]})))))), val('Access key', '••••••••')] : null, el('button.b.p.wide', {type: 'button', onclick: () => act('ledkey')}, S.led ? 'Change or remove the access key' : 'Enter the access key'), el('button.b.wide', {type: 'button', onclick: () => act('ledapp')}, 'Open LED Bridge')]},
+  {n: 'Avatar or Siri look', s: 'Look', i: 'face', st: () => 'ok', p: () => [el('h1', {}, 'Avatar or Siri look'), el('p.lead', {}, 'Choose what appears when you talk to her.'), el('div.looks', {}, [['Avatar', () => el('img', {src: thumb, alt: ''})], ['Siri look', () => el('div.orb')]].map(([t, pic], i) => el('button', {type: 'button', 'aria-pressed': U.look === i, onclick: () => { U.look = i; saveUi(); refresh(); open(cur); }}, pic(), t))), U.look === 0 ? [ST.avatar ? el('p.note', {style: 'color:var(--warn)'}, 'This tablet cannot draw the avatar (' + ST.avatar + '), so the Siri look appears.') : null, el('h2', {}, 'When to show'), seg(['When you talk', 'Also as screensaver'], U.saver ? 1 : 0, v => { U.saver = !!v; saveUi(); }), U.saver ? [el('h2', {}, 'After how many minutes without a touch'), seg(['1', '5', '10', '30'], ['1', '5', '10', '30'].indexOf(String(U.mins)), v => { U.mins = [1, 5, 10, 30][v]; saveUi(); }), el('p.note', {}, 'The screen stays on during the screensaver.')] : null, ST.fps ? el('p.note', {}, `Speed on this tablet: ${Math.round(ST.fps)} pictures a second.`) : null] : null, el('button.b.p.wide', {type: 'button', onclick: () => act('show')}, 'Show the assistant')]},
+  {n: 'MCP devices', s: 'MCP', i: 'plug', st: () => !U.mcp || MCP && MCP.problem ? 'off' : 'ok', p: () => [el('h1', {}, 'MCP devices'), el('p.lead', {}, 'Choose which kinds of devices she shows as buttons.'), !MCP ? wait() : MCP.problem === 'missing' ? bad('The MCP server is not added yet') : MCP.problem ? bad('The MCP server gives an error') : ok('MCP server connected'), swf('Show devices', '', U.mcp, v => { U.mcp = v; saveUi(); open(cur); }), U.mcp ? [el('div.r', {}, el('div', {id: 'cnt'}, count()), el('button.t', {type: 'button', onclick: () => { U.domains = DOM.filter(d => !d[3]).flatMap(d => d[1]); saveUi(); open(cur); }}, 'Select all'), el('button.t', {type: 'button', onclick: () => { U.domains = []; saveUi(); open(cur); }}, 'None')), DOM.map(d => { const k = many(d); return swf(d[0], [MCP && !MCP.problem ? k + (k === 1 ? ' device' : ' devices') : '', d[3]].filter(Boolean).join('. '), hasDom(d), v => { setDom(d, v); $('cnt').textContent = count(); }); })] : null, el('p.note', {}, 'This is about the buttons. What she can control by voice, you choose in Home Assistant under Voice assistants > Expose. Only those devices can appear here.'), el('div.mys', {}, my('ADD INTEGRATION TO', 'config_flow_start/?domain=mcp_server'), my('OPEN VOICE ASSISTANTS ON', 'voice_assistants/'))]},
+  {n: 'History background', s: 'History', i: 'hist', st: () => U.rings.length ? 'ok' : 'off', p: () => [el('h1', {}, 'History background'), el('p.lead', {}, 'The rings around her head show the last 24 hours of your home.'), el('h2', {}, 'Show in the rings'), el('div.ch', {}, [['light', 'Lights'], ['media', 'Media players'], ['heat', 'Heating'], ['motion', 'Motion'], ['door', 'Doors and locks'], ['cover', 'Covers']].map(([k, n]) => el('button', {type: 'button', 'aria-pressed': has(U.rings, k), onclick: e => { const on = !has(U.rings, k); flip(U.rings, k, on); saveUi(); e.currentTarget.setAttribute('aria-pressed', on); refresh(); }}, n))), el('p.note', {}, 'Of each kind, the eight devices that changed last. Everyone in the room can see this.'), el('h2', {}, 'Movement'), seg(['Calm', 'Normal', 'Busy'], U.busy, v => { U.busy = v; saveUi(); }), swf('Matrix rain', 'With names and states from your home', U.rain, v => { U.rain = v; saveUi(); })]},
+  {n: 'Energy', s: 'Energy', i: 'bolt', st: () => U.no_energy || LISTS && !Object.values(chosen()).some(x => x) && !LISTS.dashboard ? 'off' : 'ok', p: () => [el('h1', {}, 'Energy'), el('p.lead', {}, 'Found in your Energy dashboard, or by name. Change a sensor if it is not the right one.'), swf('Show energy', '', !U.no_energy, v => { U.no_energy = !v; saveUi(); open(cur); }), U.no_energy ? null : !LISTS ? wait() : [['use', 'Home usage', 'power'], ['solar', 'Solar production', 'power'], ['forecast', 'Solar forecast', 'energy'], ['ev', 'EV charger', 'power'], ['car', 'Car battery', 'battery']].map(([k, n, kind]) => { const now = chosen()[k], auto = k === 'forecast' && LISTS.dashboard ? 'Energy dashboard' : 'Not found'; return el('label.r', {}, el('div', {}, n), el('select', {onchange: e => { if (e.target.value === '*') delete U.energy[k]; else U.energy[k] = e.target.value; saveUi(); refresh(); }}, k in U.energy || !now ? el('option', {value: '*', selected: !(k in U.energy)}, k in U.energy ? 'Automatic' : auto) : null, LISTS.sensors.filter(s => s.k === kind).sort((a, b) => a.n.localeCompare(b.n)).map(s => el('option', {value: s.id, selected: s.id === now}, s.n)), el('option', {value: '', selected: k in U.energy && !U.energy[k]}, 'Do not show'))); }), el('div', {style: 'margin-top:12px'}, my('OPEN ENERGY CONFIGURATION ON', 'config_energy/'))]},
+  {n: 'Calendar', s: 'Calendar', i: 'cal', st: () => U.calendars.length ? 'ok' : 'off', p: () => [el('h1', {}, 'Calendar'), el('p.lead', {}, 'Choose the calendars that everyone in the room may see.'), !LISTS ? wait() : LISTS.calendars.length ? LISTS.calendars.map(k => swf(k.n, '', has(U.calendars, k.id), v => { flip(U.calendars, k.id, v); saveUi(); })) : wait('Home Assistant has no calendars yet.'), el('h2', {}, 'Show on screen'), seg(['Title and time', 'Only the time'], U.privacy, v => { U.privacy = v; saveUi(); }), el('p.note', {}, 'With only the time, an appointment appears as “Busy”.')]}
+];
+const chosen = () => ({...(LISTS ? LISTS.energy : {}), ...U.energy});
+const many = d => MCP ? d[1].reduce((s, x) => s + (MCP.counts[x] || 0), 0) : 0;
+const count = () => { const on = DOM.filter(hasDom), n = on.reduce((s, d) => s + many(d), 0); return (MCP && !MCP.problem ? `${n} ${n === 1 ? 'device' : 'devices'} in ` : '') + `${on.length} ${on.length === 1 ? 'kind' : 'kinds'}`; };
+let cur = 0, flash = {c: '', t: -1e5}, thumb = 'data:,', face = {want: '', joy: 0};
+const happy = () => { face.joy = performance.now(); };
+const HEX = 'M43.500 0 87 25 87 75 43.500 100 0 75 0 25z';
+N.forEach((n, i) => { const b = el('button.n', {type: 'button', onclick: () => { open(i, true); }}); b.innerHTML = `<svg class="h" viewBox="0 0 87 100" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="${HEX}"/></svg><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${I[n.i]}"/></svg><span></span><i aria-hidden="true"></i>`; n.b = b; $('nodes').append(b); });
+const refresh = () => { N.forEach((n, i) => { const s = n.st(); n.b.dataset.s = s; n.b.querySelector('i').textContent = s === 'ok' ? '✓' : s === 'warn' ? '!' : '–'; n.b.setAttribute('aria-label', n.n + (s === 'ok' ? ', ready' : s === 'warn' ? ', needs attention' : ', off')); n.b.setAttribute('aria-pressed', i === cur); }); const w = N.findIndex(n => n.st() === 'warn'); $('ready').replaceChildren(w < 0 ? el('div.badge', {}, '✓  Ready to talk') : el('button.badge.warn', {type: 'button', onclick: () => open(w, true)}, ST.login && !ST.loggedOut && w === 0 ? 'Connecting to Home Assistant…' : `${N.filter(n => n.st() === 'warn').length === 1 ? 'Still to do' : 'First'}: ${N[w].fix}`)); };
+const open = (i, go) => { const same = i === cur, y = $('panel').scrollTop, f = document.activeElement, k = f && $('panel').contains(f) ? [...$('panel').querySelectorAll('button,input,select,a')].indexOf(f) : -1; cur = i; refresh(); $('panel').replaceChildren(...N[i].p().flat(3).filter(Boolean)); $('panel').scrollTop = same ? y : 0; if (same && k >= 0) { const q = $('panel').querySelectorAll('button,input,select,a')[k]; q && q.focus({preventScroll: true}); } if (go && matchMedia('(max-width:899px),(max-aspect-ratio:1/1)').matches) $('side').scrollIntoView({behavior: still ? 'auto' : 'smooth', block: 'nearest'}); };
+
+// ---------- drawing ----------
+let av = null; try { av = Avatar($('av'), FACE); } catch (e) { console.log(e); }
+const c = $('bg').getContext('2d'), room = document.createElement('canvas'), rc2 = room.getContext('2d'), rain = document.createElement('canvas'), rc = rain.getContext('2d'), bc = $('bloom').getContext('2d');
+const ZERO = Object.fromEntries(Object.keys(FACE.morph).map(k => [k, 0]));
+let W, H, dpr, V, drops, P = [];
+const layout = () => {
+  const B = $('hub').getBoundingClientRect(); if (B.width < 50 || B.height < 50) return; W = B.width; H = B.height; dpr = Math.min(devicePixelRatio || 1, 1.25); for (const k of [$('bg'), $('av')]) { k.width = W * dpr; k.height = H * dpr; } $('bloom').width = Math.ceil(W / 5); $('bloom').height = Math.ceil(H / 5);
+  const wide = innerWidth > 899 && innerWidth > innerHeight, hw = wide ? W - 430 : W, small = hw < 600, t0 = small ? 46 : wide ? 20 : 60, h = H - t0 - (small ? 58 : 76), R = cl(Math.min(h / 10.6, hw / (small ? 8.6 : 11.5)), 36, 74), cx = hw / 2, cy = t0 + h / 2;
+  $('hub').style.setProperty('--r', R + 'px'); $('hub').style.setProperty('--nf', (R < 50 ? 13 : 14) + 'px'); $('ready').style.left = cx + 'px'; $('top').style.cssText = `left:${cx}px;right:auto;transform:translateX(-50%);text-align:center;white-space:nowrap`;
+  const ex = hw / 2 - R * .87 - (small ? 6 : 16), arc = small ? [0, 0, 0, 0, 0] : [.26, .07, 0, .07, .26], sp = Math.min(h / 5, R * 2.5), lim = Math.min(ex, h * .78);
+  N.forEach((n, i) => { const k = i % 5, s = i < 5 ? -1 : 1, x = cx + s * lim * (1 - arc[k]), y = cy + (k - 2) * sp; n.b.style.left = x + 'px'; n.b.style.top = y + 'px'; n.b.querySelector('span').textContent = R < 56 ? n.s : n.n; P[i] = {x, y, s, k}; });
+  const sc = Math.min(h / 27, (lim - R * 1.0) * 2 / (small ? 17 : 23.5)); V = {scale: sc * dpr, x: cx * dpr, y: (cy + sc * 1.7) * dpr, cx, cy: cy + sc * .6, r: sc * 9.8, R, sc};
+  rain.width = W; rain.height = H; rc.font = '13px ui-monospace,Menlo,Consolas,monospace'; drops = [...Array(Math.ceil(W / 18))].map((_, i) => ({x: i * 18, y: -Math.random() * H, v: 5 + Math.random() * 8, w: i % 4 ? '' : ['light.kitchen=on ', 'media_player=playing ', 'climate=heating ', 'lock=locked '][i / 4 % 4 | 0]}));
+  // the room behind her
+  room.width = W; room.height = H; const g = rc2; let s = 5; const q = () => (s = s * 16807 % 2147483647) / 2147483647; g.fillStyle = '#03112c'; g.fillRect(0, 0, W, H); g.filter = `blur(${Math.max(12, W / 60)}px)`; for (let i = 0; i < 18; i++) { g.fillStyle = `rgba(${10 + q() * 20},${80 + q() * 70},${150 + q() * 90},${.1 + q() * .22})`; g.fillRect(q() * W, H * q() * .2, W * (.01 + q() * .05), H * (.5 + q() * .5)); } g.filter = 'none';
+  let d = g.createRadialGradient(cx, cy, 0, cx, cy, V.r * 2.6); d.addColorStop(0, 'rgba(8,116,214,.85)'); d.addColorStop(.5, 'rgba(6,66,142,.55)'); d.addColorStop(1, 'rgba(4,30,76,0)'); g.fillStyle = d; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 22; i++) { const warm = i % 5 === 0, a = .06 + q() * .13; g.fillStyle = warm ? `rgba(255,186,130,${a})` : `rgba(130,205,255,${a})`; g.beginPath(); g.arc(q() * W, q() * H, V.r * (.03 + q() * .09), 0, 7); g.fill(); }
+  g.filter = 'saturate(1.25)'; g.globalCompositeOperation = 'copy'; g.drawImage(room, 0, 0); g.globalCompositeOperation = 'source-over'; g.filter = 'none';
+  if (still) for (let i = 0; i < 80; i++) drip();
+};
+const drip = () => { rc.globalCompositeOperation = 'destination-out'; rc.fillStyle = 'rgba(0,0,0,.05)'; rc.fillRect(0, 0, W, H); rc.globalCompositeOperation = 'source-over'; if (!U.rain) return; for (const d of drops) { const b = d.y / 18 | 0; d.y += d.v * [.5, 1, 1.6][U.busy]; const a = d.y / 18 | 0; if (a !== b && d.y > 0) { rc.fillStyle = d.w ? '#8fdcff' : '#2382c8'; rc.fillText(d.w ? d.w[a % d.w.length] : 'アイウエオカキクケコサシスセソ0123456789'[Math.random() * 25 | 0], d.x, a * 18); } if (d.y > H + 40) d.y = -Math.random() * H * .5; } };
+const wire = i => { const {x, y, s, k} = P[i], {cx, cy, r, R} = V, a = [-.62, -.30, .02, .34, .66][k] * 1.35, ex = cx + s * Math.cos(a) * r * .62, ey = cy + Math.sin(a) * r * (k > 2 ? .9 : .8), x0 = x - s * R * .9, mx = x0 + (ex - x0) * (k === 2 ? .3 : .24), c2 = Math.min(Math.abs(ey - y), 12) * Math.sign(ey - y); return [[x0, y], [mx, y], [mx - s * 0 + (ex - mx > 0 ? 1 : -1) * Math.abs(c2), y + c2], [mx + (ex - mx > 0 ? 1 : -1) * Math.abs(c2), ey], [ex, ey]]; };
+const along = (L, f) => { const d = L.slice(1).map((p, i) => Math.hypot(p[0] - L[i][0], p[1] - L[i][1])), t = d.reduce((a, b) => a + b, 0) * f; let s = 0; for (let i = 0; i < d.length; i++) { if (s + d[i] >= t) { const u = (t - s) / (d[i] || 1); return [L[i][0] + (L[i + 1][0] - L[i][0]) * u, L[i][1] + (L[i + 1][1] - L[i][1]) * u]; } s += d[i]; } return L[L.length - 1]; };
+const path = L => { c.beginPath(); L.forEach((p, i) => i ? c.lineTo(...p) : c.moveTo(...p)); };
+const back = (t, now) => {
+  c.setTransform(dpr, 0, 0, dpr, 0, 0); c.drawImage(room, 0, 0, W, H); c.globalAlpha = .42; c.drawImage(rain, 0, 0); c.globalAlpha = 1; const {cx, cy, r} = V, sp = [.4, 1, 1.8][U.busy];
+  const arc = (k, a, l, w, s) => { c.beginPath(); c.arc(cx, cy, r * k, a, a + l); c.lineWidth = w; c.strokeStyle = s; c.stroke(); };
+  for (const [k, v, w, L, a] of [[1.06, .1, .05, [[0, 1.1], [1.5, .5], [2.5, 1.3], [4.4, .7], [5.4, .4]], .8], [1.17, -.07, .05, [[.3, .4], [1.2, 1.1], [3, .3], [3.8, 1.2], [5.6, .3]], .6], [1.28, .05, .012, [[0, 6.28]], .5], [1.38, -.04, .03, [[.2, .7], [2, .3], [3.1, .8], [5, .5]], .35]]) for (const [b, l] of L) arc(k, b + t * v * sp, l, r * w, `rgba(50,170,255,${a})`);
+  const lit = now - flash.t < 2200; if (lit) { c.globalAlpha = 1 - (now - flash.t) / 2200; arc(1.115, 0, 6.3, r * .17, flash.c); c.globalAlpha = 1; }
+  c.lineJoin = 'round'; c.lineCap = 'round'; N.forEach((n, i) => { if (i === cur) return; const L = wire(i), st = n.b.dataset.s, col = st === 'warn' ? '#ffc266' : st === 'off' ? 'rgba(130,165,190,.5)' : 'rgba(150,220,255,.75)'; path(L); c.lineWidth = 1.8; c.strokeStyle = col; c.stroke(); c.fillStyle = col; c.beginPath(); c.arc(...L[0], 4, 0, 7); c.fill(); if (st !== 'off') { c.fillStyle = '#eafaff'; c.beginPath(); c.arc(...along(L, (t * .22 * sp + i * .37) % 1), 2.8, 0, 7); c.fill(); } });
+  const L = wire(cur); if (U.look === 1) L.splice(-1, 1, [L[4][0], L[4][1]]); for (const [w, s] of [[16, 'rgba(40,160,255,.28)'], [8, 'rgba(70,190,255,.55)'], [3.4, '#e6f8ff']]) { path(L); c.lineWidth = w; c.strokeStyle = s; c.stroke(); } for (let j = 0; j < 3; j++) { c.fillStyle = '#fff'; c.beginPath(); c.arc(...along(L, (t * .5 + j / 3) % 1), 4.4, 0, 7); c.fill(); } c.lineCap = 'butt';
+  if (U.look === 1) { const q = c.createRadialGradient(cx, cy, 0, cx, cy, r * .9); q.addColorStop(0, 'rgba(2,10,30,.9)'); q.addColorStop(1, 'rgba(2,10,30,.35)'); c.fillStyle = q; c.beginPath(); c.arc(cx, cy, r * .98, 0, 7); c.fill(); c.globalCompositeOperation = 'lighter'; [['90,220,255', 0], ['110,90,255', 2.1], ['255,80,190', 4.2], ['80,255,200', 3.1]].forEach(([col, o], i) => { const a = t * (.7 + i * .13) + o, x = cx + Math.cos(a) * r * .2, y = cy + Math.sin(a * 1.3) * r * .18, R = r * (.46 + .06 * Math.sin(t * 2 + o)), g = c.createRadialGradient(x, y, 0, x, y, R); g.addColorStop(0, `rgba(${col},.5)`); g.addColorStop(1, `rgba(${col},0)`); c.fillStyle = g; c.beginPath(); c.arc(x, y, R, 0, 7); c.fill(); }); c.globalCompositeOperation = 'source-over'; }
+};
+let drawn = 0; const fv = {...ZERO}, head = {yaw: 0, pitch: 0, roll: 0, x: 0, y: 0}, gz = [0, 0]; let last = 0, lastMs = 0, rt = 0, bt = 2, b0 = -1;
+const loop = ms => {
+  requestAnimationFrame(loop); if (document.hidden || !V || ms - lastMs < 30) return; lastMs = ms; const t = ms / 1000, dt = Math.min(.05, t - last || .016); last = t; if (!still && ms - rt > 50) { rt = ms; drip(); } back(still ? 2 : t, performance.now());
+  if (!av) return; if (U.look === 1) { av.gl.clearColor(0, 0, 0, 0); av.gl.clear(16640); bc.clearRect(0, 0, 9999, 9999); return; }
+  const joy = performance.now() - face.joy < 2200, ls = face.want === 'listen', w = {...ZERO, smile: joy ? 1 : .42, squint: joy ? .5 : .16, browUpL: ls || joy ? .35 : 0, browUpR: ls || joy ? .35 : 0, wideEyes: ls ? .3 : 0, jaw: joy ? .14 : 0, blinkL: 0}; for (const k in fv) fv[k] += (w[k] - fv[k]) * (1 - Math.exp(-dt * 8));
+  if (t > bt) { b0 = t; bt = t + 2.5 + Math.random() * 3; } const bl = t - b0 < .2 ? Math.sin((t - b0) / .2 * 3.14) : 0, p = P[cur], lx = joy ? 0 : p.s, ly = joy ? 0 : (p.k - 2) / 2, m = still ? 0 : 1;
+  const aim = {yaw: lx * .17 + m * .03 * Math.sin(t * .5), pitch: ly * .09 + m * .015 * Math.sin(t * .7), roll: lx * .02 + m * .012 * Math.sin(t * .4), x: 0, y: m * .06 * Math.sin(t * 1.4)}; for (const k in head) head[k] += (aim[k] - head[k]) * (1 - Math.exp(-dt * 4.5)); gz[0] += (lx * .2 - gz[0]) * (1 - Math.exp(-dt * 12)); gz[1] += (-ly * .12 - gz[1]) * (1 - Math.exp(-dt * 12));
+  av.draw({...fv, blinkL: Math.max(fv.blinkL, bl), blinkR: Math.max(fv.blinkR, bl)}, head, gz, V, still ? 0 : t, .95, [.06, .55, 1], .16);
+  if (thumb === 'data:,' && av.ready() && ++drawn > 4) { const q = document.createElement('canvas'), s = 14 * V.sc * dpr; q.width = 360; q.height = 232; const g = q.getContext('2d'); g.fillStyle = '#06428a'; g.fillRect(0, 0, 360, 232); g.drawImage($('av'), V.x - s * .78, V.y - s * .78, s * 1.56, s * 1.56 * 232 / 360, 0, 0, 360, 232); thumb = q.toDataURL('image/png'); if (cur === 5) open(5); }
+  bc.globalCompositeOperation = 'copy'; bc.filter = 'brightness(.62) contrast(2.6) blur(2.5px)'; bc.drawImage($('av'), 0, 0, $('bloom').width, $('bloom').height); bc.filter = 'none';
+};
+// ---------- News from the app ----------
+const App = {
+  status(s) { const old = JSON.stringify(ST); if (JSON.stringify(s) === old) return; const was = connected(); ST = s; refresh(); if (!was && connected()) { act('lists'); happy(); } if (cur < 2 || cur === 4 || cur === 5) open(cur); },
+  lists(l) { LISTS = l; refresh(); if (cur === 8 || cur === 9) open(cur); },
+  counts(c) { MCP = c; refresh(); if (cur === 6) open(cur); },
+  settings(s) { Object.assign(S, s); refresh(); open(cur); },
+  meter(v, working) { const m = $('m'); if (!m) return; m.style.width = v + '%'; $('mh').textContent = S.mute ? 'The microphone is off.' : working ? 'The bar moves when it recognises something.' : 'No sound from the microphone. Is another app using it?'; }
+};
+{ const first = N.findIndex(n => n.st() === 'warn'); cur = first < 0 ? 0 : first; }
+if (real) { setInterval(() => { App.status(JSON.parse(Tablet.status())); }, 1000); setInterval(() => { if (cur === 2) { const [v, w] = JSON.parse(Tablet.meter()); App.meter(v, w); } }, 200); if (connected()) act('lists'); }
+open(cur); layout(); if (real) Tablet.ready(); new ResizeObserver(layout).observe($('hub')); requestAnimationFrame(loop);
+</script>
+</body>
+</html>

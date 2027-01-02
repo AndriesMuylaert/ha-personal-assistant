@@ -25,6 +25,7 @@ public final class Mcp {
     private String contextTool;
     private String onTool;
     private String offTool;
+    private final java.util.Map<String, String> tools = new java.util.HashMap<String, String>();
     private int id;
 
     public Mcp(Account account) {
@@ -60,9 +61,10 @@ public final class Mcp {
         if (contextTool != null) {
             return;
         }
-        JSONArray tools = call("tools/list", new JSONObject()).optJSONArray("tools");
-        for (int i = 0; tools != null && i < tools.length(); i++) {
-            String name = tools.optJSONObject(i).optString("name");
+        JSONArray list = call("tools/list", new JSONObject()).optJSONArray("tools");
+        for (int i = 0; list != null && i < list.length(); i++) {
+            String name = list.optJSONObject(i).optString("name");
+            tools.put(name.substring(name.lastIndexOf("__") < 0 ? 0 : name.lastIndexOf("__") + 2), name);
             if (name.endsWith("GetLiveContext")) {
                 contextTool = name;
             } else if (name.endsWith("HassTurnOn")) {
@@ -102,10 +104,19 @@ public final class Mcp {
     public synchronized void turn(Tile tile, boolean on) throws IOException {
         findTools();
         String name = on ? onTool : offTool;
+        if (tile.domain.equals("media_player")) {
+            name = tools.get(on ? "HassMediaUnpause" : "HassMediaPause");
+        } else if (tile.domain.equals("vacuum")) {
+            name = tools.get(on ? "HassVacuumStart" : "HassVacuumReturnToBase");
+        }
         if (name == null) {
             throw new IOException("Home Assistant does not offer this");
         }
-        tool(name, Account.json("name", tile.name, "domain", new JSONArray().put(tile.domain)));
+        JSONObject target = Account.json("name", tile.name);
+        if (name.equals(onTool) || name.equals(offTool)) {
+            Account.put(target, "domain", new JSONArray().put(tile.domain));
+        }
+        tool(name, target);
     }
 
     /** Reads the list that starts each device with "- names:". */

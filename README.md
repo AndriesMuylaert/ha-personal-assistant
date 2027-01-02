@@ -1,9 +1,9 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="custom_components/voice_satellite_android/brand/dark_logo.png">
-  <img alt="Voice Satellite" src="custom_components/voice_satellite_android/brand/logo.png" width="300">
+  <img alt="Personal Assistant" src="custom_components/voice_satellite_android/brand/logo.png" width="300">
 </picture>
 
-# Voice Satellite for Android Tablet
+# Personal Assistant for Android Tablet
 
 [![Open your Home Assistant instance and add this repository to HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=AndriesMuylaert&repository=voice-satellite-android&category=integration)
 
@@ -13,11 +13,11 @@
 
 > **This integration was made possible with the help of [Claude](https://claude.ai) from Anthropic.**
 
-Turns a YC-SM08P Android wall tablet into a voice satellite for your own Home Assistant. Say **"Hey Jarvis"**, **"Hey Home"**, **"Okay Nabu"** or **"Hey Mycroft"**, and ask your question. Light flows along the edges of the screen while it listens, and the answer appears on top of whatever the tablet was showing.
+Turns a YC-SM08P Android wall tablet into a personal assistant with a face, for your own Home Assistant. Say **"Hey Jarvis"**, **"Hey Home"**, **"Okay Nabu"** or **"Hey Mycroft"**, and ask your question. An avatar listens, thinks and answers, in the middle of what happens in your home. Or choose the calm Siri look, with light along the edges of your dashboard.
 
 > *Android* is a trademark of Google LLC. *SM08P* and *YC-SM08P* are product names of Portworld (Sunworld) Technology Co., Ltd. This is an independent community project, not affiliated with or endorsed by Google, Portworld, the Home Assistant project or the Open Home Foundation. Use it at your own risk.
 
-![A Home Assistant dashboard with coloured light along the edges of the screen, a glowing orb and the word Listening](docs/listening.png)
+![An android woman with a glowing headset answers a question. Around her: the time, the calendar, recent changes, solar power, home usage and a car that charges](docs/avatar.jpg)
 
 ## Requirements
 
@@ -35,7 +35,7 @@ Turns a YC-SM08P Android wall tablet into a voice satellite for your own Home As
 | 2. Download the integration with HACS, and restart Home Assistant | [![Open this repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=AndriesMuylaert&repository=voice-satellite-android&category=integration) |
 | 3. Add the integration | [![Add the integration to Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=voice_satellite_android) |
 | 4. Optional: add the MCP server, to get buttons for your devices in the assistant | [![Add the MCP server](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=mcp_server) |
-| 5. Install the app on the tablet | [Download the APK](https://github.com/AndriesMuylaert/voice-satellite-android/raw/main/Voice-Satellite-for-Android.apk) |
+| 5. Install the app on the tablet | [Download the APK](https://github.com/AndriesMuylaert/voice-satellite-android/raw/main/Personal-Assistant-for-Android-Tablet.apk) |
 
 The steps are explained [below](#before-you-start-a-voice-assistant-in-home-assistant).
 
@@ -43,15 +43,48 @@ The steps are explained [below](#before-you-start-a-voice-assistant-in-home-assi
 
 The assistant appears **on top of your dashboard**, as in these pictures. Android only lets an app do this after you allow it to come to the foreground: open the app and tap **Show on top of other apps** (Android also calls this *Display over other apps*). **Without that permission you only hear the assistant, and see nothing.**
 
-| You tapped the round button | The answer |
+### The avatar
+
+She looks at you, moves her mouth with the words, and shows what she does: listening, thinking, happy when it worked, concerned when it did not. Everything behind her comes from your Home Assistant:
+
+- **The rings** are the last 24 hours, with now at the top. A bright part is a time when something was on: a light, the heating, a media player, or motion.
+- **On the left**: the time, the calendars you choose, and what changed last.
+- **On the right**: solar power with the forecast, home usage, the EV charger and the battery of the car. You only see what you have.
+
+| On an upright tablet | As a screensaver |
 |---|---|
-| ![Six devices that can be tapped, above the orb](docs/touch.png) | ![A card with the question and the answer, and below it the light that was switched on](docs/answer.png) |
-| **A longer answer, while a timer runs** | **On an upright tablet, and when a timer ends** |
-| ![A plan for the evening in a card that can be scrolled, below a timer](docs/long.png) | <img src="docs/portrait.png" width="48%" alt="The answer on an upright tablet"> <img src="docs/timer.png" width="48%" alt="A timer with a Stop button"> |
+| ![The avatar on an upright tablet, with devices to tap](docs/avatar-portrait.jpg) | ![The avatar without a conversation, looking around](docs/avatar-screensaver.jpg) |
 
-*The dashboards are real Home Assistant screens. The assistant on top of them is drawn on a computer by the app's own code, with example questions and devices. It can look slightly different on your tablet.*
+### The Siri look
 
-**When you open the app from its icon, you see something else: the settings page**, for the login, the permissions and the wake words. After the setup you rarely need it. Tap **Show the assistant** there to try the assistant.
+| Listening | The answer |
+|---|---|
+| ![A dashboard with coloured light along the edges, a glowing orb and the word Listening](docs/listening.png) | ![A card with the question and the answer, and below it the light that was switched on](docs/answer.png) |
+| **You tapped the round button** | **On an upright tablet, and when a timer ends** |
+| ![Six devices that can be tapped, above the orb](docs/touch.png) | <img src="docs/portrait.png" width="48%" alt="The answer on an upright tablet"> <img src="docs/timer.png" width="48%" alt="A timer with a Stop button"> |
+
+*The dashboards are real Home Assistant screens. The assistant is drawn on a computer by the app's own code, with example questions, devices and measurements. It can look slightly different on your tablet.*
+
+### The configuration
+
+Open the app from its icon for the settings. Each hexagon shows whether it is ready (✓), needs you (!) or is off (–).
+
+![The avatar with ten hexagons around her, connected to her head by lines, and a panel that says Home Assistant connected](docs/configuration.jpg)
+
+| Choose | To |
+|---|---|
+| **Home Assistant** | Log in, and open or add the integration. |
+| **Android permissions** | Allow what the assistant needs. |
+| **Wake words** | Choose them, make them stricter or more eager, and test them. |
+| **Sound and microphone** | Volume, sounds, microphone off, the round button, and the name of the tablet. |
+| **SM08P light bar** | A colour for listening, thinking, speaking, and for a timer or a problem. |
+| **Avatar or Siri look** | The look, and the screensaver. |
+| **MCP devices** | Which kinds of devices appear as buttons: lights, media players, cameras, groups, switches and more. |
+| **History background** | What the rings show, and how busy the background is. |
+| **Energy** | The sensors. They are filled in from your Energy dashboard, or found by name. |
+| **Calendar** | Which calendars appear, with or without titles. None at first, because everyone in the room can read them. |
+
+If a tablet cannot draw the avatar, the app uses the Siri look and says why under **Avatar or Siri look**. That page also shows how many pictures a second your tablet makes. For the avatar, keep **Android System WebView** up to date in the Play Store.
 
 ## What it does
 
@@ -67,8 +100,8 @@ There are two parts:
 
 | Part | What it does |
 |---|---|
-| **Voice Satellite** app (`Voice-Satellite-for-Android.apk`) | The app on the tablet. It works on its own with the basics. |
-| **Voice Satellite for Android Tablet** (`custom_components/voice_satellite_android`) | The integration, installable with HACS. It makes the tablet a real voice satellite: timers, announcements, an assistant for each wake word, and settings in Home Assistant. |
+| **Personal Assistant** app (`Personal-Assistant-for-Android-Tablet.apk`) | The app on the tablet. It works on its own with the basics. |
+| **Personal Assistant for Android Tablet** (`custom_components/voice_satellite_android`) | The integration, installable with HACS. It makes the tablet a real voice satellite: timers, announcements, an assistant for each wake word, and settings in Home Assistant. |
 
 ## Before you start: a voice assistant in Home Assistant
 
@@ -84,9 +117,9 @@ With HACS:
 
 1. [![Open this repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=AndriesMuylaert&repository=voice-satellite-android&category=integration)
    Or in HACS, open the three-dot menu, choose **Custom repositories**, and add `https://github.com/AndriesMuylaert/voice-satellite-android` with type **Integration**.
-2. Download **Voice Satellite for Android Tablet** and restart Home Assistant.
+2. Download **Personal Assistant for Android Tablet** and restart Home Assistant.
 3. [![Add the integration to Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=voice_satellite_android)
-   Or go to **Settings > Devices & services > Add integration** and search for **Voice Satellite for Android Tablet**. There is nothing to fill in.
+   Or go to **Settings > Devices & services > Add integration** and search for **Personal Assistant for Android Tablet**. There is nothing to fill in.
 
 Without HACS: copy `custom_components/voice_satellite_android` into the `custom_components` folder next to your `configuration.yaml`, restart, and do step 3.
 
@@ -94,7 +127,7 @@ Without HACS: copy `custom_components/voice_satellite_android` into the `custom_
 
 [![Add the MCP server](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=mcp_server)
 
-The app uses Home Assistant's own **Model Context Protocol Server** for one thing: the **device buttons** that appear when you open the assistant by touch. It asks the server which devices you exposed to the assistant and how they are now, and switches them through it when you tap.
+The app uses Home Assistant's own **Model Context Protocol Server** for one thing: the **device buttons** that appear when you open the assistant by touch. It asks the server which devices you exposed to the assistant and how they are now, and switches them through it when you tap. In the app you choose which kinds appear. This is only about the buttons: what you can control by voice, you choose in Home Assistant under **Settings > Voice assistants > Expose**. Locks and alarm panels are only shown, a tap never opens them.
 
 | | With the MCP server | Without it |
 |---|---|---|
@@ -108,8 +141,8 @@ So skip this step if you only want to talk.
 
 The tablet needs Android 8.0 or newer. You find the version under **Settings > About tablet**.
 
-1. Copy [Voice-Satellite-for-Android.apk](Voice-Satellite-for-Android.apk) to the tablet and open it, or run `adb install Voice-Satellite-for-Android.apk`. Allow installing from this source if Android asks.
-2. Open **Voice Satellite** and allow these three. All are needed:
+1. Copy [Personal-Assistant-for-Android-Tablet.apk](Personal-Assistant-for-Android-Tablet.apk) to the tablet and open it, or run `adb install Personal-Assistant-for-Android-Tablet.apk`. Allow installing from this source if Android asks.
+2. Open **Personal Assistant** and allow these three. All are needed:
    - **Use the microphone**, to hear you.
    - **Show on top of other apps**, to bring the assistant to the foreground over your dashboard.
    - **Keep running in the background**, to keep listening for the wake words.
@@ -125,8 +158,10 @@ The tablet appears in Home Assistant by itself. Repeat this for each tablet. Aft
 | Do this | To |
 |---|---|
 | Say a wake word, or tap the round button | Start talking. You can drag the button anywhere. |
-| Tap the orb while you talk | End your sentence now. |
-| Tap outside the cards | Close the assistant. |
+| Tap the microphone (or the orb) while you talk | End your sentence now. |
+| Tap the avatar, or outside the cards | Close the assistant. |
+| Tap a camera in the list of devices | See its picture. |
+| Touch the screensaver | Go back to your dashboard. |
 | Say a wake word while it speaks | Interrupt it. |
 | Say a wake word while a timer rings | Stop the timer. |
 
@@ -199,8 +234,10 @@ To use your own model, replace a `.tflite` and `.json` pair in `android-app/app/
 - **It does not react to the wake word.** Open the app and look at the bar under **Wake words** while you say it. If it says there is no sound, another app is using the microphone, or Android blocks it. Check the three permissions, and restart the tablet.
 - **"Home Assistant can't understand speech yet" or "can't speak yet".** The assistant misses a speech engine. See [Before you start](#before-you-start-a-voice-assistant-in-home-assistant).
 - **It understands you, but does nothing.** Expose the device under **Settings > Voice assistants > Expose**.
-- **No devices when you open it by touch.** Add the MCP server (step 2), and expose lights, switches, fans or covers. Locks and alarms are never shown there.
+- **No devices when you open it by touch.** Add the MCP server (step 2), and expose the devices. Then check **MCP devices** in the app: only the kinds that are on there appear.
 - **The app cannot find Home Assistant.** Type the IP address, like `192.168.1.10`. Android 11 often cannot find names that end in `.local`.
+- **The Siri look appears instead of the avatar.** Update **Android System WebView** and restart the tablet. Under **Avatar or Siri look** you see the reason.
+- **The avatar moves slowly.** The app lowers the detail by itself. Choose the background **Calm** and switch the Matrix rain off, or use the Siri look.
 - **https gives an error.** Android does not accept a self-made certificate. Use the local http address, or a certificate from a known authority.
 - **It hears itself.** Lower the volume. The tablet has its speaker close to its microphone.
 
@@ -209,6 +246,7 @@ To use your own model, replace a `.tflite` and `.json` pair in `android-app/app/
 - Before a wake word, audio stays in the memory of the tablet and is thrown away.
 - Your password goes only to Home Assistant. The app keeps a login token in its own storage. To end its access, choose **Log out**, or remove it in Home Assistant under your profile > **Security**.
 - With an `http://` address, everybody on your own network could in theory read along. That is the same for every app that uses this address.
+- The avatar shows what happens in your home to everyone who can see the tablet. Choose the rings, the calendars and the energy with that in mind. Nothing of it leaves your network.
 - Anyone who can talk to the tablet can use what you expose. Think twice about locks and garage doors.
 
 ## Building the app
@@ -216,7 +254,7 @@ To use your own model, replace a `.tflite` and `.json` pair in `android-app/app/
 The source is in `android-app`, in plain Java without libraries. Android only installs an update over the existing app if both are signed with the same key, so put the key as `signing.p12` in `android-app`. It is not in this repository, and must never be. To make a new key instead (you then have to uninstall the old app first):
 
 ```
-keytool -genkeypair -keystore signing.p12 -storetype PKCS12 -storepass sm08p-assistant -alias assistant -keyalg RSA -keysize 3072 -validity 10950 -dname "CN=Voice Satellite"
+keytool -genkeypair -keystore signing.p12 -storetype PKCS12 -storepass sm08p-assistant -alias assistant -keyalg RSA -keysize 3072 -validity 10950 -dname "CN=Personal Assistant"
 ```
 
 `build.sh` builds the APK on Ubuntu or Debian, and is how the included APK was made. The Gradle files are for Android Studio and have not been tested.
@@ -232,10 +270,11 @@ python tests/requirements.py | xargs pip install
 pytest
 ```
 
-`tests/preview/run.sh` draws the pictures in `docs`.
+`tests/preview/run.sh` draws the pictures of the Siri look in `docs`. To see the avatar and the configuration with example data, open the two pages in `android-app/app/src/main/assets/web` in a browser.
 
 ## Credits
 
+- Shape of the avatar: started from the canonical face model of [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0).
 - Wake word training and the three official models: [microWakeWord](https://github.com/OHF-Voice/micro-wake-word) and [its models](https://github.com/esphome/micro-wake-word-models), Apache 2.0.
 - Audio front end: ported from [TensorFlow](https://github.com/tensorflow/tflite-micro) (Apache 2.0) and [KISS FFT](https://github.com/mborgerding/kissfft) by Mark Borgerding (BSD 3-clause). See [NOTICE](NOTICE).
 - Voices used to train "Hey Home": [Piper Sample Generator](https://github.com/rhasspy/piper-sample-generator) (MIT). Background sounds: the ESC-10 part of [ESC-50](https://github.com/karolpiczak/ESC-50) by K. J. Piczak (CC BY).

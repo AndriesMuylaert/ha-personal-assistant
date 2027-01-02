@@ -1,5 +1,6 @@
 package be.sm08p.assistant.core;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -31,6 +32,19 @@ final class Http {
         return json(send("GET", url, token, null, null));
     }
 
+    static JSONArray getList(String url, String token) throws IOException {
+        try {
+            return new JSONArray(send("GET", url, token, null, null));
+        } catch (JSONException e) {
+            throw new IOException("Unexpected answer", e);
+        }
+    }
+
+    /** A picture, for example from a camera. */
+    static byte[] getBytes(String url, String token) throws IOException {
+        return sendBytes("GET", url, token, null, null);
+    }
+
     static JSONObject post(String url, String token, JSONObject body) throws IOException {
         return json(send("POST", url, token, "application/json", body.toString()));
     }
@@ -49,6 +63,11 @@ final class Http {
 
     private static String send(String method, String url, String token, String type, String body)
             throws IOException {
+        return new String(sendBytes(method, url, token, type, body), UTF8);
+    }
+
+    private static byte[] sendBytes(String method, String url, String token, String type,
+            String body) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         try {
             c.setRequestMethod(method);
@@ -66,23 +85,24 @@ final class Http {
             }
             int status = c.getResponseCode();
             InputStream in = status < 400 ? c.getInputStream() : c.getErrorStream();
-            String text = in == null ? "" : read(in);
+            byte[] answer = in == null ? new byte[0] : read(in);
             if (status < 200 || status > 299) {
+                String text = new String(answer, UTF8);
                 throw new StatusException(status, text.length() > 200 ? "" : text);
             }
-            return text;
+            return answer;
         } finally {
             c.disconnect();
         }
     }
 
-    private static String read(InputStream in) throws IOException {
+    private static byte[] read(InputStream in) throws IOException {
         ByteArrayOutputStream all = new ByteArrayOutputStream();
         byte[] part = new byte[8192];
         int n;
         while ((n = in.read(part)) > 0) {
             all.write(part, 0, n);
         }
-        return new String(all.toByteArray(), UTF8);
+        return all.toByteArray();
     }
 }

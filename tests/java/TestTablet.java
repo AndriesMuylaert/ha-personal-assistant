@@ -1,5 +1,6 @@
 import be.sm08p.assistant.core.Account;
 import be.sm08p.assistant.core.Assistant;
+import be.sm08p.assistant.core.Home;
 import be.sm08p.assistant.core.Loop;
 import be.sm08p.assistant.core.Tile;
 
@@ -31,6 +32,14 @@ public class TestTablet {
             }
             System.out.println(o);
             System.out.flush();
+        } catch (org.json.JSONException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    static JSONObject json(String text) {
+        try {
+            return new JSONObject(text);
         } catch (org.json.JSONException e) {
             throw new RuntimeException(e);
         }
@@ -93,6 +102,10 @@ public class TestTablet {
                 THREAD.schedule(done, 200, TimeUnit.MILLISECONDS);
             }
 
+            public void homeChanged() {
+                print("home", assistant.home.snapshot());
+            }
+
             public void log(String message) {
                 print("log", message);
             }
@@ -111,7 +124,7 @@ public class TestTablet {
                 print("settings", String.valueOf(muted) + "," + volume + "," + wakeWords);
             }
         };
-        Assistant.Info info = new Assistant.Info();
+        final Assistant.Info info = new Assistant.Info();
         info.id = "test-tablet-1";
         info.name = "Hall tablet";
         info.version = "1.0.0";
@@ -147,7 +160,28 @@ public class TestTablet {
                 final String command = line;
                 loop.post(new Runnable() {
                     public void run() {
-                        if (w[0].equals("ask")) {
+                        if (w[0].equals("home")) {
+                            assistant.home.use(json(command.substring(5)));
+                        } else if (w[0].equals("choices")) {
+                            assistant.home.loadEntities(new Runnable() {
+                                public void run() {
+                                    assistant.home.choices(new Home.Choices() {
+                                        public void ready(JSONObject lists) {
+                                            print("choices", lists);
+                                        }
+                                    });
+                                }
+                            });
+                        } else if (w[0].equals("count")) {
+                            assistant.countDevices(new Home.Choices() {
+                                public void ready(JSONObject counts) {
+                                    print("counted", counts);
+                                }
+                            });
+                        } else if (w[0].equals("domains")) {
+                            info.domains = Arrays.asList(w[1].split(","));
+                            info.showAll = true;
+                        } else if (w[0].equals("ask")) {
                             assistant.ask(command.substring(4));
                         } else if (w[0].equals("open")) {
                             assistant.open();

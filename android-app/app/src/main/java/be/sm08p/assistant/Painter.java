@@ -327,10 +327,10 @@ final class Painter {
         }
     }
 
-    private static String explain(Assistant.Problem p) {
+    static String explain(Assistant.Problem p) {
         switch (p) {
             case NOT_LOGGED_IN:
-                return "Open the Voice Satellite app and log in to Home Assistant.";
+                return "Open the Personal Assistant app and log in to Home Assistant.";
             case NOT_CONNECTED:
                 return "I can't reach Home Assistant right now.";
             case NO_SPEECH_TO_TEXT:
@@ -347,7 +347,7 @@ final class Painter {
     }
 
     /** Assistants like to answer in Markdown. */
-    private static String plain(String text) {
+    static String plain(String text) {
         return text.replace("**", "").replace("__", "").replace("`", "")
                 .replaceAll("(?m)^#+\\s*", "").replaceAll("(?m)^\\s*[*-]\\s+", "•  ").trim();
     }
@@ -401,13 +401,13 @@ final class Painter {
             paint.setTypeface(regular);
             paint.setTextSize(15 * u);
             paint.setColor(alpha(on ? 0x9914151B : SOFT, opacity));
-            canvas.drawText(shorten(state(t), room), textLeft, iy + (two ? 29 : 19) * u, paint);
+            canvas.drawText(shorten(words(t), room), textLeft, iy + (two ? 29 : 19) * u, paint);
             targets.add(new Target(new RectF(x, ty, x + w, ty + h), Kind.TILE, t));
         }
         return y - gap - 4 * u;
     }
 
-    private static String state(Tile t) {
+    static String words(Tile t) {
         String s = t.state.replace('_', ' ');
         return s.isEmpty() ? s : s.substring(0, 1).toUpperCase(Locale.ROOT) + s.substring(1);
     }

@@ -112,8 +112,8 @@ public class Preview {
                     RenderingHints.VALUE_INTERPOLATION_BICUBIC);
             l.drawImage(out, 0, 0, orb, orb, null);
             Canvas c = new Canvas(logo);
-            c.drawText("Voice", orb + h * 0.16f, orb * 0.46f, p);
-            c.drawText("Satellite", orb + h * 0.16f, orb * 0.86f, p);
+            c.drawText("Personal", orb + h * 0.16f, orb * 0.46f, p);
+            c.drawText("Assistant", orb + h * 0.16f, orb * 0.86f, p);
             java.awt.image.BufferedImage plain = new java.awt.image.BufferedImage(w, orb, 2);
             plain.createGraphics().drawImage(logo.image, 0, 0, null);
             ImageIO.write(plain, "png",

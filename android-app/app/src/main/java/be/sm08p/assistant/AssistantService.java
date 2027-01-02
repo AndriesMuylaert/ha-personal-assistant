@@ -13,7 +13,12 @@ import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -131,6 +136,7 @@ public class AssistantService extends Service {
         if (account.loggedIn()) {
             assistant.start();
         }
+        applyLook();
         refresh();
     }
 
@@ -138,6 +144,7 @@ public class AssistantService extends Service {
     void applySettings() {
         sound.setVolume(prefs.volume());
         led.setKey(prefs.ledKey());
+        led.setColors(prefs.ui().optJSONObject("ledc"));
         try {
             microphone.setWakeWords(prefs.activeWakeWords(), prefs.sensitivity(), prefs.muted());
         } catch (IOException e) {
@@ -149,7 +156,32 @@ public class AssistantService extends Service {
     void settingsChanged() {
         applySettings();
         assistant.settingsChanged(prefs.muted(), prefs.volume(), prefs.activeWakeWords());
+        applyLook();
         refresh();
+    }
+
+    /** After a change in the look or the background. */
+    void uiChanged() {
+        led.setColors(prefs.ui().optJSONObject("ledc"));
+        applyLook();
+        refresh();
+    }
+
+    private void applyLook() {
+        JSONObject ui = prefs.ui();
+        boolean avatar = prefs.avatar() && Avatar.problem.isEmpty();
+        List<String> domains = new ArrayList<String>();
+        JSONArray chosen = ui.optJSONArray("domains");
+        for (int i = 0; ui.optBoolean("mcp", true) && chosen != null && i < chosen.length(); i++) {
+            domains.add(chosen.optString(i));
+        }
+        assistant.setDevices(domains, avatar ? 12 : 6, avatar);
+        try {
+            assistant.home.use(new JSONObject(ui.toString()).put("on", avatar));
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+        overlay.settingsChanged();
     }
 
     Assistant assistant() {
@@ -165,7 +197,8 @@ public class AssistantService extends Service {
         boolean ringing = assistant.isRinging();
         microphone.setNeeded(phase == Phase.LISTENING);
         sound.setFocus(phase != Phase.HIDDEN || ringing);
-        led.show(phase, ringing);
+        led.show(phase, ringing || phase == Phase.SHOWING
+                && assistant.problem != Assistant.Problem.NONE);
         if (phase != lastPhase || ringing) {
             if ((phase != Phase.HIDDEN || ringing) && !power.isInteractive()) {
                 wakeScreen();
@@ -198,6 +231,13 @@ public class AssistantService extends Service {
         public void changed() {
             if (assistant != null) {
                 refresh();
+            }
+        }
+
+        @Override
+        public void homeChanged() {
+            if (overlay != null) {
+                overlay.homeChanged();
             }
         }
 

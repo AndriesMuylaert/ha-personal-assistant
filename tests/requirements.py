@@ -5,7 +5,8 @@ import json
 from pathlib import Path
 
 USED = (
-    "assist_pipeline", "assist_satellite", "bluetooth", "conversation", "ffmpeg", "mcp_server", "tts"
+    "assist_pipeline", "assist_satellite", "bluetooth", "conversation", "ffmpeg", "local_calendar",
+    "mcp_server", "recorder", "tts"
 )
 
 components = Path(find_spec("homeassistant").origin).parent / "components"

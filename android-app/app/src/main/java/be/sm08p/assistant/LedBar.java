@@ -19,6 +19,7 @@ final class LedBar {
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private String key = "";
+    private JSONObject colors = new JSONObject();
     private String shown;
     /** What the light showed before the assistant used it. Only used on the worker. */
     private JSONObject before;
@@ -27,9 +28,34 @@ final class LedBar {
         this.key = key;
     }
 
-    void show(Phase phase, boolean ringing) {
-        final String color = ringing ? "red" : phase == Phase.LISTENING ? "cyan"
-                : phase == Phase.THINKING ? "magenta" : phase == Phase.SPEAKING ? "blue" : null;
+    /** A colour for each of listening, thinking, speaking and alert. */
+    void setColors(JSONObject colors) {
+        this.colors = colors == null ? new JSONObject() : colors;
+    }
+
+    /** Shows a colour for two seconds, to choose one in the settings. */
+    static void preview(final String color, final String key) {
+        new Thread() {
+            @Override
+            public void run() {
+                try {
+                    JSONObject old = request("GET", "", key);
+                    request("POST", "?on=true&color=" + color, key);
+                    Thread.sleep(2000);
+                    request("POST", "?on=" + old.getBoolean("on") + "&color="
+                            + old.getString("color"), key);
+                } catch (IOException | JSONException | InterruptedException ignored) {
+                    // Only a preview.
+                }
+            }
+        }.start();
+    }
+
+    void show(Phase phase, boolean alert) {
+        final String color = alert ? colors.optString("alert", "red")
+                : phase == Phase.LISTENING ? colors.optString("listening", "cyan")
+                : phase == Phase.THINKING ? colors.optString("thinking", "magenta")
+                : phase == Phase.SPEAKING ? colors.optString("speaking", "blue") : null;
         if (key.isEmpty() || (color == null ? shown == null : color.equals(shown))) {
             return;
         }
