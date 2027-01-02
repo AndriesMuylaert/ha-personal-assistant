@@ -13,7 +13,7 @@
 
 > **This integration was made possible with the help of [Claude](https://claude.ai) from Anthropic.**
 
-Turns a YC-SM08P Android wall tablet into a personal assistant with a face, for your own Home Assistant. Say **"Hey Jarvis"**, **"Hey Home"**, **"Okay Nabu"** or **"Hey Mycroft"**, and ask your question. An avatar listens, thinks and answers, in the middle of what happens in your home. Or choose the calm Siri look, with light along the edges of your dashboard.
+Turns an Android wall tablet into a personal assistant with a face, for your own Home Assistant. Say **"Hey Jarvis"**, **"Hey Home"**, **"Okay Nabu"** or **"Hey Mycroft"**, and ask your question. An avatar listens, thinks and answers, in the middle of what happens in your home. Or choose the calm Siri look, with light along the edges of your dashboard.
 
 > *Android* is a trademark of Google LLC. *SM08P* and *YC-SM08P* are product names of Portworld (Sunworld) Technology Co., Ltd. This is an independent community project, not affiliated with or endorsed by Google, Portworld, the Home Assistant project or the Open Home Foundation. Use it at your own risk.
 
