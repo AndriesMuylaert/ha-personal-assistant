@@ -30,7 +30,7 @@ button:active{background:#1778bd}
 .hex{position:absolute;bottom:14px;width:98px;height:110px;padding:0;border:0;background:none;color:#fff;font:600 13px/1.15 var(--f);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;z-index:2}
 .hex:active{background:none}.hex svg.h{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible}.hex .h path{fill:rgba(5,40,86,.9);stroke:rgba(140,215,255,.85);stroke-width:2}
 .hex.on .h path{fill:#0b7fd6;stroke:#fff;stroke-width:3}.hex svg.i{position:relative;width:26px;height:26px;fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.hex span{position:relative}
-#conf{left:14px}#keep{right:14px}
+#conf{left:14px}
 @media (max-width:600px){#foot{padding:44px 10px 104px}#foot{padding-bottom:124px}.hex{bottom:8px}}
 #cam{z-index:3;position:absolute;top:0;right:0;bottom:0;left:0;background:rgba(2,9,24,.9);display:none;place-items:center;padding:24px}#cam img{max-width:100%;max-height:100%;border-radius:16px;border:1px solid var(--edge)}#cam.on{display:grid}
 </style>
@@ -42,7 +42,6 @@ button:active{background:#1778bd}
  <div class="row"><button class="round" id="keys" aria-label="Type a question"><svg viewBox="0 0 24 24"><path d="M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10"/></svg></button><button class="round" id="talk" aria-label="Talk"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4"/></svg></button><button class="round" id="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
 </div>
 <button class="hex" id="conf"><svg class="h" viewBox="0 0 87 100" preserveAspectRatio="none"><path vector-effect="non-scaling-stroke" d="M43.5 0 87 25 87 75 43.5 100 0 75 0 25z"/></svg><svg class="i" viewBox="0 0 24 24"><path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.100 2.100M16.300 16.300l2.100 2.100M5.600 18.400l2.100-2.100M16.300 7.700l2.100-2.100"/></svg><span>Configuration</span></button>
-<button class="hex" id="keep"><svg class="h" viewBox="0 0 87 100" preserveAspectRatio="none"><path vector-effect="non-scaling-stroke" d="M43.5 0 87 25 87 75 43.5 100 0 75 0 25z"/></svg><svg class="i" viewBox="0 0 24 24"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/></svg><span>Keep in<br>front</span></button>
 <div id="cam"><img alt=""></div>
 <script src="face.js"></script>
 <script src="avatar.js"></script>
@@ -96,7 +95,7 @@ const App = {
     $('heard').textContent = s.heard ? `“${s.heard}”` : '';
     $('answer').textContent = text || (s.phase === 'LISTENING' ? 'I’m listening' : s.phase === 'THINKING' ? 'One moment…' : '');
     $('answer').className = text.length > 160 ? 'long' : ''; if (s.answer.length < 3) $('answer').scrollTop = 0;
-    $('keep').className = 'hex' + (s.keep ? ' on' : ''); hudOld = true;
+    hudOld = true;
     const key = JSON.stringify([s.tiles, s.timers]); if (key === showed) return; showed = key;
     $('tiles').replaceChildren(...s.tiles.map((t, i) => { const b = el('button', 'tile' + (t.on ? ' on' : '') + (t.busy ? ' busy' : ''), el('b', '', t.name), el('span', '', t.state)); b.onclick = () => send('tile', i); if (!t.tap) b.disabled = true; return b; }));
     $('timers').replaceChildren(...s.timers.map(t => { const d = el('div', 'timer' + (t.ringing ? ' ring' : ''), t.name || 'Timer', el('b', '', t.ringing ? 'Time is up' : time(t.ends))); d.dataset.ends = t.ringing ? '' : t.ends; if (t.ringing) { const b = el('button', '', 'Stop'); b.onclick = () => send('stop'); d.append(b); } return d; }));
@@ -111,7 +110,7 @@ const time = ends => { const s = Math.max(0, Math.round((ends - Date.now()) / 10
 setInterval(() => document.querySelectorAll('.timer').forEach(d => { if (d.dataset.ends) d.querySelector('b').textContent = time(+d.dataset.ends); }), 500);
 $('keys').onclick = () => send('keyboard'); $('talk').onclick = () => send('talk'); $('close').onclick = () => send('close');
 $('cam').onclick = () => { $('cam').className = ''; send('touched'); };
-$('conf').onclick = () => send('settings'); $('keep').onclick = () => { send('keep'); if (!real) App.state({...S, keep: !S.keep}); };
+$('conf').onclick = () => send('settings');
 // without a conversation, a touch on her starts one while she stays in front
 ['room', 'rain', 'rings', 'av'].forEach(i => { $(i).onclick = () => send(S.keep && S.phase === 'HIDDEN' ? 'talk' : 'close'); });
 $('answer').onscroll = () => send('touched');
@@ -119,7 +118,7 @@ $('answer').onscroll = () => send('touched');
 // ---------- The home ----------
 let look = {rain: true, busy: 1, privacy: 0, log: 1, high: 3, swap: false};
 const hour = (ms = Date.now()) => { const d = new Date(ms); return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600; };
-const KIND = {light: {ring: 0, on: 'on'}, media: {ring: 1, on: 'playing'}, heat: {ring: 1, on: 'heating', dim: 1}, motion: {ring: 2, on: 'motion'}, door: {ring: 2, on: 'open', dim: 1}, cover: {ring: 2, on: 'open', dim: 1}};
+const KIND = {light: {ring: 0, on: 'on'}, media: {ring: 1, on: 'playing'}, heat: {ring: 1, on: 'heating', dim: 1}, motion: {ring: 2, on: 'motion'}, door: {ring: 2, on: 'open', dim: 1}, cover: {ring: 2, on: 'open', dim: 1}, switch: {ring: 0, on: 'on', dim: 1}};
 let ENT = [], ALL = [], AG = [], home = {}, SUN = null, sunTotal = null, MADE = [], PRICES = [], UNIT = '', battery = -1;
 const clock = h => { h = (h % 24 + 24) % 24; const m = Math.floor(h * 60 + 1e-6); return String(m / 60 | 0).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
 let seen = 0, freshUntil = 0;
@@ -152,11 +151,11 @@ const agenda = () => AG.filter(e => e.end > Date.now());
 const ctx = i => $(i).getContext('2d'), rc = ctx('rain'), c = ctx('rings'), hc = ctx('hud');
 const SPEED = [{gl: 1, rings: 50, rain: 100}, {gl: 1, rings: 66, rain: 125}, {gl: .65, rings: 100, rain: 200}, {gl: .5, rings: 160, rain: 350}];
 let W = 0, H = 0, view, hud, drops = [], hudOld = true, built = '';
-const plan = () => { const e = home; hud.power = e.grid != null || e.solar != null || e.use != null || e.ev != null || e.car != null || e.battery != null || e.price != null || sunTotal != null; };
+const plan = () => { const e = home; hud.power = e.grid != null || e.heat != null || e.solar != null || e.use != null || e.ev != null || e.car != null || e.battery != null || e.price != null || sunTotal != null; };
 const layout = () => {
   // before the first time on the screen there is no window size yet, but it will fill the screen
   const w = innerWidth > 50 ? innerWidth : screen.width, h = innerHeight > 50 ? innerHeight : screen.height, key = [w, h, quality].join(); if (key === built) return; built = key;
-  W = w; H = h; const wide = W >= 820 && W > H, small = W <= 480, m = small ? 10 : Math.min(24, W / 48), footH = Math.max(150, H * (wide ? .27 : .24)), strip = !wide && H > 560 ? (small ? 212 : 268) : 0, space = H - footH - strip;
+  W = w; H = h; const wide = W >= 820 && W > H, small = W <= 480, m = small ? 10 : Math.min(24, W / 48), footH = Math.max(150, H * (wide ? .27 : .24)), strip = !wide && H > 560 ? (small ? 226 : 300) : 0, space = H - footH - strip;
   const sc = Math.min(space / (wide ? 22.6 : 21.6), (wide ? W - 500 : W) / (small ? 22 : 27)), y = strip + sc * (wide ? 13.1 : 12.4) + Math.max(0, (space - sc * 21) * .4), cx = W / 2, r = sc * 10.4;
   // what moves is only as large as her head and hair; her body is a picture in front of it
   const q = SPEED[quality].gl * Math.min(1.25, devicePixelRatio || 1), place = (i, half, from, to, k) => { const x = Math.max(0, Math.floor(cx - sc * half)), top = Math.max(0, Math.floor(y - sc * from)), w = Math.min(W - x, Math.ceil(sc * half * 2)), h = Math.min(H, Math.ceil(y + sc * to)) - top, a = $(i); a.width = w * k; a.height = h * k; a.style.cssText = `left:${x}px;top:${top}px;width:${w}px;height:${h}px`; return {scale: sc * k, x: (cx - x) * k, y: (y - top) * k}; };
@@ -233,9 +232,10 @@ const power = (x, y, w, H0, fs, big) => {
   const sunny = E.solar != null || sunTotal != null, rows = [], charge = v => v <= 20 ? '#ff5a52' : v <= 50 ? '#ffa63d' : '#33d06c', cloud = sunTotal != null && !tiny ? [w > 330 && big ? 'Solar forecast today' : two ? 'Forecast' : 'Solar forecast', sunTotal.toFixed(1) + ' kWh', '#ffe0a8'] : null;
   if (E.grid != null) { const g = look.swap ? -E.grid : E.grid, high = g > look.high; rows.push([two ? 'Grid' : 'Grid usage', kw(g), high ? '#ff5252' : '#8fb7ff', null, high ? '#ff6b6b' : WHITE]); }
   if (E.use != null) rows.push([two ? 'Home' : 'Home usage', kw(E.use), '#5fc8ff']);
+  if (E.heat != null) rows.push([two ? 'Heat pump' : tiny ? 'Heat pump' : 'Heat pump usage', kw(E.heat), '#ff9d6b']);
   if (E.solar != null) rows.push(['Solar', kw(E.solar), '#ffbe55']); if (cloud && !two) rows.push(cloud); const before = rows.length;
-  if (E.battery != null) rows.push([w > 250 && !two ? 'Home battery' : 'Battery', pct(E.battery), charge(E.battery), E.battery]); if (E.car != null) rows.push([tiny || two ? 'Car' : 'Car charge', pct(E.car), charge(E.car), E.car]); if (cloud && two) rows.push(cloud);
-  const charger = E.ev != null, lh = fs * (big ? 1.62 : tiny ? 1.4 : 1.5), vs = fs * (big ? 1.25 : 1.05), priced = E.price != null, lines = (two ? Math.ceil(rows.length / 2) : rows.length) + (priced ? 1 : 0) + (charger ? 1 : 0), fixed = p * 1.4 + lines * lh, left = H0 - fixed, least = fs * (big ? 3.4 : 2.9);
+  if (E.battery != null) rows.push([w > 250 && !two ? 'Home battery' : 'Battery', pct(E.battery), charge(E.battery), E.battery]); if (cloud && two) rows.push(cloud);
+  const car = E.car != null, charger = E.ev != null, lh = fs * (big ? 1.62 : tiny ? 1.4 : 1.5), vs = fs * (big ? 1.25 : 1.05), priced = E.price != null, lines = (two ? Math.ceil(rows.length / 2) : rows.length) + (priced ? 1 : 0) + (charger ? 1 : 0) + (car ? 1 : 0), fixed = p * 1.4 + lines * lh, left = H0 - fixed, least = fs * (big ? 3.4 : 2.9);
   const graphP = priced && PRICES.length > 1 && left > least, graphS = sunny && left - (graphP ? least : 0) > least, each = Math.min(left / ((graphP ? 1 : 0) + (graphS ? 1 : 0) || 1), fs * 7.5), hp = graphP ? each : 0, hs = graphS ? each : 0;
   frameBox(x, y, w, fixed + hp + hs); let q = y + p * .7; const X0 = x + p, w0 = w - 2 * p, X = h => X0 + h / 24 * w0;
   const row = ([s, v, col, level, ink], X = X0, W = w0) => {
@@ -253,6 +253,7 @@ const power = (x, y, w, H0, fs, big) => {
   if (priced) { row(['Energy price', cost(E.price) + (w > 290 ? '/kWh' : ''), '#c9a2ff']); q += lh; }
   // green is cheap and orange is expensive, compared with the rest of today; white is now
   if (hp) { const hg = hp - fs * 1.75, V = PRICES.map(r => r[2]), lo = Math.min(...V), hi = Math.max(...V), top = Math.max(hi, 0) * 1.05 || .01, low = Math.min(lo, 0), Y = v => q + fs * .25 + (top - v) / (top - low) * hg, same = hi - lo < .0005; for (const [a, b, v] of PRICES) { const k = same ? .5 : (v - lo) / (hi - lo), now = h0 >= a && h0 < b, xa = X(a), xb = X(b), y1 = Y(Math.max(v, 0)), y2 = Y(Math.min(v, 0)); c.globalAlpha = b <= h0 ? .5 : 1; c.fillStyle = now ? WHITE : `hsl(${150 - 125 * k},82%,${60 - 4 * k}%)`; c.fillRect(xa, y1, Math.max(1, xb - xa - (xb - xa > 5 ? 2 : .6)), Math.max(2, y2 - y1)); } c.globalAlpha = 1; axis(Y(low)); q += hp; }
+  if (car) { row([tiny ? 'Car' : 'Car charge', pct(E.car), charge(E.car), E.car]); q += lh; }
   if (charger) row(['EV charger', ev(E.ev), '#5ff0c0']);
 };
 
@@ -300,7 +301,7 @@ const example = () => {
   const iso = (d, h) => { const x = midnight(d); x.setMinutes(h * 60); return x.toISOString(); }, day = d => { const x = midnight(d); return [x.getFullYear(), String(x.getMonth() + 1).padStart(2, '0'), String(x.getDate()).padStart(2, '0')].join('-'); };
   const sun = h => h > 8.6 && h < 17 ? 3.4 * Math.pow(sin((h - 8.6) / 8.4 * 3.14), 1.25) : 0;
   const price = h => Math.round((.24 + .07 * Math.exp(-((h - 8) ** 2) / 5) + .12 * Math.exp(-((h - 18.5) ** 2) / 6) - .11 * Math.exp(-((h - 13) ** 2) / 8)) * 1e3) / 1e3;
-  return {ready: true, rings, log, energy: {solar: sun(hour()) * .92, use: .84, grid: .35, ev: 3.7, car: 61, battery: 78, price: price(Math.floor(hour()))}, prices: [...Array(24)].map((_, i) => [+midnight() + i * 36e5, price(i)]), price_unit: '€', stats: {solar: [...Array(200)].map((_, i) => +midnight() + i * 432e3).filter(t => t < now).map(t => [t, sun(hour(t)) * (.86 + .1 * sin(t / 2e6))]), use: []}, forecast: [...Array(10)].map((_, i) => [iso(0, 8 + i), sun(8.5 + i) * 1000]), events: [{title: 'Team call', start: iso(0, Math.min(22, hour() + 1)), end: iso(0, 23), c: 0}, {title: 'Dinner with friends', start: iso(1, 19), end: iso(1, 22), c: 1}, {title: 'Waste collection', start: day(1), end: day(2), c: 2}, {title: 'Yoga class', start: iso(3, 18.5), end: iso(3, 19.5), c: 0}]};
+  return {ready: true, rings, log, energy: {solar: sun(hour()) * .92, use: .84, grid: .35, heat: 1.2, ev: 3.7, car: 61, battery: 78, price: price(Math.floor(hour()))}, prices: [...Array(24)].map((_, i) => [+midnight() + i * 36e5, price(i)]), price_unit: '€', stats: {solar: [...Array(200)].map((_, i) => +midnight() + i * 432e3).filter(t => t < now).map(t => [t, sun(hour(t)) * (.86 + .1 * sin(t / 2e6))]), use: []}, forecast: [...Array(10)].map((_, i) => [iso(0, 8 + i), sun(8.5 + i) * 1000]), events: [{title: 'Team call', start: iso(0, Math.min(22, hour() + 1)), end: iso(0, 23), c: 0}, {title: 'Dinner with friends', start: iso(1, 19), end: iso(1, 22), c: 1}, {title: 'Waste collection', start: day(1), end: day(2), c: 2}, {title: 'Yoga class', start: iso(3, 18.5), end: iso(3, 19.5), c: 0}]};
 };
 layout(); requestAnimationFrame(frame);
 const warm = setInterval(() => { if (av && view && av.ready()) { clearInterval(warm); av.draw({...face}, head, gaze, view.gl, 0, 1, tint, pupil); texts(0); } }, 200); // so that she is there at once

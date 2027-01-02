@@ -3,6 +3,8 @@ package be.sm08p.assistant;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import be.sm08p.assistant.core.Home;
+
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -131,14 +133,14 @@ final class Prefs implements Account.Store {
         JSONObject old = ui();
         if (old.optBoolean("found") && (!ui.optBoolean("found")
                 || ui.optInt("looked", 1) < old.optInt("looked", 1))) {
-            keepEnergy(ui, old.optJSONObject("energy"));
+            keepEnergy(ui, old.optJSONObject("energy"), old.optInt("looked", 1));
         }
         prefs.edit().putString("ui", ui.toString()).apply();
     }
 
-    private static void keepEnergy(JSONObject ui, JSONObject energy) {
+    private static void keepEnergy(JSONObject ui, JSONObject energy, int looked) {
         try {
-            ui.put("energy", energy).put("found", true).put("looked", 2);
+            ui.put("energy", energy).put("found", true).put("looked", looked);
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
@@ -147,7 +149,7 @@ final class Prefs implements Account.Store {
     /** The sensors that the energy view shows. Nothing else decides about that. */
     void setEnergy(JSONObject energy) {
         JSONObject ui = ui();
-        keepEnergy(ui, energy);
+        keepEnergy(ui, energy, Home.LOOKED);
         prefs.edit().putString("ui", ui.toString()).apply();
     }
 

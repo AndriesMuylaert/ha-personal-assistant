@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from datetime import date, timedelta
 import json
+import time
 
 from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
 from homeassistant.core import CoreState, HomeAssistant, SupportsResponse
@@ -193,7 +194,7 @@ async def test_only_the_configuration(hass: HomeAssistant, app, hass_access_toke
     lists = await app.until_key("choices")
     assert lists["energy"] == stored and lists["found"] and not lists["starting"]
 
-    home(app, found=True, looked=2, energy={"use": "sensor.home_power"})
+    home(app, found=True, looked=3, energy={"use": "sensor.home_power"})
     seen = await snapshot(app, lambda h: h["ready"] and h["energy"] == {"use": 0.512})
     app.do("choices")
     assert (await app.until_key("choices"))["energy"] == {"use": "sensor.home_power"}
@@ -218,6 +219,46 @@ async def test_grid(hass: HomeAssistant, app, hass_access_token: str) -> None:
     assert await app.until_key("stored") == {"use": "sensor.home_power", "grid": "sensor.p1_meter_vermogen"}
     seen = await snapshot(app, lambda h: "grid" in h["energy"])
     assert seen["energy"] == {"use": 0.512, "grid": -1.25}
+
+
+async def test_slow_history(hass: HomeAssistant, app, hass_access_token: str, monkeypatch) -> None:
+    """A large home: energy and changes do not wait for the history of a whole day."""
+    from homeassistant.components.history import websocket_api  # noqa: PLC0415
+
+    real, asked = websocket_api._ws_get_significant_states, []
+
+    def slow(*args):
+        asked.append(1)
+        time.sleep(4)
+        return real(*args)
+
+    monkeypatch.setattr(websocket_api, "_ws_get_significant_states", slow)
+    await add_house(hass)
+    for i in range(20):  # The kitchen is not one of the eight lights that changed last.
+        hass.states.async_set(f"light.other_{i}", "on", {"friendly_name": f"Other {i}"})
+    await async_wait_recording_done(hass)
+    await connect(hass, app, hass_access_token, satellite=False)
+    sensors = {"use": "sensor.home_power", "grid": "tibber:wrong"}
+    home(app, rings=["light"], found=True, looked=3, energy=sensors)
+    async with asyncio.timeout(2):
+        await snapshot(app, lambda h: h["energy"] == {"use": 0.512} and len(h["rings"]) == 8)
+        hass.states.async_set("light.kitchen", "on", {"friendly_name": "Kitchen"})
+        seen = await snapshot(app, lambda h: h["log"] and h["log"][0]["n"] == "Kitchen")
+    assert seen["rings"][0]["id"] == "light.kitchen" and len(seen["rings"]) == 8
+
+    # Another setting for energy does not start everything again.
+    home(app, rings=["light"], found=True, looked=3, energy=sensors | {"solar": "sensor.solar_inverter_power"})
+    async with asyncio.timeout(2):
+        seen = await snapshot(app, lambda h: h["energy"].get("solar") == 2.4)
+    assert seen["energy"]["use"] == 0.512 and seen["log"][0]["n"] == "Kitchen"
+    await asyncio.sleep(4)
+    hass.states.async_set("light.kitchen", "off", {"friendly_name": "Kitchen"})
+    seen = await snapshot(app, lambda h: h["log"][0]["s"] == "off")
+    assert len(asked) == 1
+    kitchen = next(r for r in seen["rings"] if r["id"] == "light.kitchen")
+    assert not kitchen["on"] and kitchen["p"][-1][1] > kitchen["p"][-1][0]
+    others = [r for r in seen["rings"] if r["id"] != "light.kitchen"]
+    assert all(r["on"] and r["p"][0][1] == 0 for r in others)
 
 
 async def test_while_starting(hass: HomeAssistant, app, hass_access_token: str) -> None:

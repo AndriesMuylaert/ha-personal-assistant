@@ -30,13 +30,14 @@ public final class Home {
     /** The kinds for the rings, and their names on the screen. */
     public static final String[][] KINDS = {{"light", "Lights"}, {"media", "Media players"},
             {"heat", "Heating"}, {"motion", "Motion"}, {"door", "Doors and locks"},
-            {"cover", "Covers"}};
+            {"cover", "Covers"}, {"switch", "Switches"}};
     private static final List<String> MOTION = Arrays.asList("motion", "occupancy", "presence");
     private static final List<String> DOOR = Arrays.asList("door", "garage_door", "opening", "window",
             "garage", "gate");
-    private static final String[] ENERGY = {"grid", "use", "solar", "forecast", "ev", "car", "battery", "price"};
-    /** Goes up when there is a new kind of sensor to look for. 1 was without the grid. */
-    private static final int LOOKED = 2;
+    private static final String[] ENERGY = {"grid", "use", "heat", "solar", "forecast", "ev", "car", "battery", "price"};
+    /** Goes up when there is a new kind of sensor to look for. 1 was without the grid, 2 without
+     * the heat pump. */
+    public static final int LOOKED = 3;
 
     /** Instead of a sensor: the solar forecast that belongs to the Energy dashboard. */
     private static final String DASHBOARD = "dashboard";
@@ -44,6 +45,7 @@ public final class Home {
     private static final long DAY_MS = 24 * 3600 * 1000L;
     private static final int REFRESH_MS = 10 * 60000;
     private static final int PER_KIND = 8;
+    private static final int FOLLOWED = 80;
     private static final int LOG_SIZE = 20;
 
     /** One entity from Home Assistant. */
@@ -68,6 +70,9 @@ public final class Home {
         String kind;
         boolean on;
         String state;
+        /** When it last changed, and whether the live connection told something about it. */
+        long changed;
+        boolean live;
         /** From and until, in milliseconds. Until is 0 while it is still on. */
         final List<long[]> periods = new ArrayList<long[]>();
     }
@@ -97,7 +102,11 @@ public final class Home {
     private String pricesOf = "";
     /** Goes up with every new start, so that late answers are ignored. */
     private int round;
-    private int subscription;
+    /** The live connections: for the devices, and for energy. */
+    private int followsDevices;
+    private int followsEnergy;
+    /** Changes from before this moment come from the history. */
+    private long liveSince;
     private boolean started;
 
     Home(HaClient client, Account account, Loop loop, ExecutorService background, Runnable changed) {
@@ -110,38 +119,65 @@ public final class Home {
 
     /**
      * What to show: "on", "rings" (a list of kinds), "calendars" (a list of entities), "no_energy",
-     * "energy" (an entity for each of grid, use, solar, forecast, ev, car, battery and price), and "found".
+     * "energy" (an entity for each of grid, use, heat (the heat pump), solar, forecast, ev, car, battery and price), and "found".
      * Only these are shown. The first time, without "found", they are looked up once and kept in the
      * {@link #store}.
      */
     public void use(JSONObject options) {
-        if (options.toString().equals(this.options.toString())) {
+        JSONObject old = this.options;
+        if (options.toString().equals(old.toString())) {
             return;
         }
         this.options = options;
-        if (client.isConnected()) {
-            start();
+        if (!client.isConnected()) {
+            return;
         }
+        if (!started || !same(old, options, "on", "rings", "calendars")) {
+            start();
+        } else if (!same(old, options, "energy", "no_energy", "found")) {
+            chooseEnergy(round);
+        } // Everything else is only about how it looks.
+    }
+
+    private static boolean same(JSONObject a, JSONObject b, String... keys) {
+        for (String key : keys) {
+            if (!a.optString(key).equals(b.optString(key))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     void connected() {
-        subscription = 0;
+        followsDevices = 0;
+        followsEnergy = 0;
         start();
     }
 
     void disconnected() {
         round++;
         started = false;
-        subscription = 0;
+        followsDevices = 0;
+        followsEnergy = 0;
     }
 
+    /**
+     * Nothing waits for something slow: energy comes first, then the devices, and the history of a
+     * whole day when it is ready. What is on the screen stays until there is something newer.
+     */
     private void start() {
         final int mine = ++round;
         started = false;
-        unsubscribe();
+        followsDevices = unfollow(followsDevices);
+        followsEnergy = unfollow(followsEnergy);
         if (!options.optBoolean("on")) {
             return;
         }
+        final boolean known = options.optBoolean("found");
+        if (known || options.optBoolean("no_energy")) {
+            showEnergy(mine);
+        }
+        refresh(mine);
         loadEntities(new Runnable() {
             @Override
             public void run() {
@@ -149,6 +185,11 @@ public final class Home {
                     return;
                 }
                 choose(mine);
+                if (known && options.optInt("looked", 1) >= LOOKED) {
+                    loadLevels(mine);
+                } else {
+                    chooseEnergy(mine);
+                }
                 if (starting) { // Show what there is, and look again when there is more.
                     loop.postDelayed(new Runnable() {
                         @Override
@@ -163,12 +204,12 @@ public final class Home {
         });
     }
 
-    private void unsubscribe() {
+    private int unfollow(int subscription) {
         if (subscription != 0) {
             client.forget(subscription);
             client.send(Account.json("type", "unsubscribe_events", "subscription", subscription), null);
-            subscription = 0;
         }
+        return 0;
     }
 
     /** Reads the names of everything in the house. Also used for the lists in the settings. */
@@ -264,6 +305,8 @@ public final class Home {
     private static String kind(Entity e) {
         if (e.domain.equals("light")) {
             return "light";
+        } else if (e.domain.equals("switch") || e.domain.equals("input_boolean") || e.domain.equals("fan")) {
+            return "switch";
         } else if (e.domain.equals("media_player")) {
             return "media";
         } else if (e.domain.equals("climate")) {
@@ -307,11 +350,8 @@ public final class Home {
         return state.replace('_', ' ');
     }
 
+    /** Follows all devices of the chosen kinds. Only the last few of each kind get a ring. */
     private void choose(int mine) {
-        tracks.clear();
-        log.clear();
-        values.clear();
-        units.clear();
         List<String> kinds = strings(options.optJSONArray("rings"));
         List<Entity> recent = new ArrayList<Entity>(entities.values());
         Collections.sort(recent, new Comparator<Entity>() {
@@ -320,23 +360,60 @@ public final class Home {
                 return Double.compare(b.changed, a.changed);
             }
         });
+        Map<String, Track> old = new HashMap<String, Track>(tracks);
+        tracks.clear();
         Map<String, Integer> count = new HashMap<String, Integer>();
         for (Entity e : recent) {
             String kind = kind(e);
             int n = count.containsKey(kind) ? count.get(kind) : 0;
-            if (!kinds.contains(kind) || missing(e.state) || n >= PER_KIND) {
+            if (!kinds.contains(kind) || missing(e.state) && !starting || n >= FOLLOWED) {
                 continue;
             }
             count.put(kind, n + 1);
-            Track t = new Track();
-            t.id = e.id;
+            Track t = old.get(e.id);
+            if (t == null || !t.kind.equals(kind)) {
+                t = new Track();
+                t.id = e.id;
+                t.kind = kind;
+                t.state = e.state;
+                t.changed = Math.round(e.changed);
+            }
             t.name = e.name;
-            t.kind = kind;
-            t.state = e.state;
+            t.live = false;
             tracks.put(t.id, t);
         }
+        for (Iterator<JSONObject> i = log.iterator(); i.hasNext(); ) {
+            if (!kinds.contains(i.next().optString("k"))) {
+                i.remove();
+            }
+        }
+        liveSince = System.currentTimeMillis();
+        started = true;
+        followsDevices = unfollow(followsDevices);
+        followsDevices = follow(mine, new ArrayList<String>(tracks.keySet()));
+        changed.run();
         loadHistory(mine);
-        refresh(mine);
+    }
+
+    /** The devices of each kind that changed last. */
+    private List<Track> ringed() {
+        List<Track> all = new ArrayList<Track>(tracks.values());
+        Collections.sort(all, new Comparator<Track>() {
+            @Override
+            public int compare(Track a, Track b) {
+                return a.changed < b.changed ? 1 : a.changed > b.changed ? -1 : 0;
+            }
+        });
+        Map<String, Integer> count = new HashMap<String, Integer>();
+        for (Iterator<Track> i = all.iterator(); i.hasNext(); ) {
+            String kind = i.next().kind;
+            int n = count.containsKey(kind) ? count.get(kind) : 0;
+            count.put(kind, n + 1);
+            if (n >= PER_KIND) {
+                i.remove();
+            }
+        }
+        return all;
     }
 
     // ---- The last 24 hours ----
@@ -344,7 +421,7 @@ public final class Home {
     private void loadHistory(final int mine) {
         final List<String> plain = new ArrayList<String>();
         final List<String> heating = new ArrayList<String>();
-        for (Track t : tracks.values()) {
+        for (Track t : ringed()) {
             (t.kind.equals("heat") ? heating : plain).add(t.id);
         }
         history(mine, plain, true, new Runnable() {
@@ -354,7 +431,7 @@ public final class Home {
                     @Override
                     public void run() {
                         sortLog();
-                        chooseEnergy(mine);
+                        changed.run();
                     }
                 });
             }
@@ -366,6 +443,7 @@ public final class Home {
             done.run();
             return;
         }
+        final boolean tell = log.isEmpty() || !small; // After a short interruption they are still there.
         client.send(Account.json("type", "history/history_during_period",
                 "start_time", iso(System.currentTimeMillis() - DAY_MS),
                 "entity_ids", new JSONArray(ids), "significant_changes_only", false,
@@ -379,12 +457,11 @@ public final class Home {
                     String id = i.next();
                     Track t = tracks.get(id);
                     JSONArray states = result.optJSONArray(id);
-                    for (int n = 0; t != null && states != null && n < states.length(); n++) {
-                        JSONObject s = states.optJSONObject(n);
-                        double at = s.optDouble("lc", s.optDouble("lu", 0));
-                        set(t, s.optString("s"), s.optJSONObject("a"), Math.round(at * 1000), n > 0);
+                    if (t != null && states != null) {
+                        replay(t, states, tell);
                     }
                 }
+                changed.run();
                 done.run();
             }
 
@@ -397,6 +474,32 @@ public final class Home {
         });
     }
 
+    /** Puts the history before what the live connection told in the meantime. */
+    private void replay(Track t, JSONArray states, boolean tell) {
+        boolean on = t.on;
+        String state = t.state;
+        long last = t.changed;
+        t.periods.clear();
+        t.on = false;
+        t.state = "";
+        for (int n = 0; n < states.length(); n++) {
+            JSONObject s = states.optJSONObject(n);
+            long at = Math.round(s.optDouble("lc", s.optDouble("lu", 0)) * 1000);
+            set(t, s.optString("s"), s.optJSONObject("a"), at, tell && n > 0 && at < liveSince);
+        }
+        if (!t.live) {
+            return;
+        }
+        if (on && !t.on) {
+            t.periods.add(new long[] {last, 0});
+        } else if (!on && t.on) {
+            t.periods.get(t.periods.size() - 1)[1] = last;
+        }
+        t.on = on;
+        t.state = state;
+        t.changed = last;
+    }
+
     private void set(Track t, String state, JSONObject attributes, long time, boolean tell) {
         boolean on = isOn(t.kind, state, attributes);
         if (on && !t.on) {
@@ -407,7 +510,10 @@ public final class Home {
         t.on = on;
         String words = words(t, state);
         if (tell && !state.equals(t.state) && !words.isEmpty()) {
-            log.add(Account.json("t", time, "n", t.name, "s", words));
+            log.add(Account.json("t", time, "n", t.name, "s", words, "k", t.kind));
+        }
+        if (!state.equals(t.state)) {
+            t.changed = Math.max(t.changed, time);
         }
         t.state = state;
     }
@@ -427,29 +533,46 @@ public final class Home {
     // ---- Energy ----
 
     private void chooseEnergy(final int mine) {
-        energy.clear();
-        prices = new JSONArray();
-        pricesOf = "";
         if (options.optBoolean("no_energy")) {
-            subscribe(mine);
+            showEnergy(mine);
             return;
         }
         settle(new Runnable() {
             @Override
             public void run() {
                 if (mine == round) {
-                    JSONObject chosen = options.optJSONObject("energy");
-                    for (String what : ENERGY) {
-                        if (chosen != null && !chosen.optString(what).isEmpty()) {
-                            energy.put(what, chosen.optString(what));
-                        }
-                    }
-                    subscribe(mine);
+                    showEnergy(mine);
                     loadLevels(mine);
-                    loadStatistics(mine);
                 }
             }
         });
+    }
+
+    /** Follows exactly the sensors in the configuration. */
+    private void showEnergy(int mine) {
+        String price = energy.get("price");
+        energy.clear();
+        JSONObject chosen = options.optJSONObject("energy");
+        for (String what : ENERGY) {
+            String id = chosen == null ? "" : chosen.optString(what);
+            if (!options.optBoolean("no_energy") && !id.isEmpty()) {
+                energy.put(what, id);
+            }
+        }
+        if (price == null || !price.equals(energy.get("price"))) {
+            prices = new JSONArray();
+            pricesOf = "";
+        }
+        List<String> ids = new ArrayList<String>();
+        for (String id : energy.values()) { // One wrong name would stop all of them.
+            if (id.matches("[a-z0-9_]+\\.[a-z0-9_]+") && !ids.contains(id)) {
+                ids.add(id);
+            }
+        }
+        followsEnergy = unfollow(followsEnergy);
+        followsEnergy = follow(mine, ids);
+        changed.run();
+        loadStatistics(mine);
     }
 
     /** The last known charge, for a car that is asleep or a battery that is away. */
@@ -482,7 +605,7 @@ public final class Home {
 
     /** Makes sure that the sensors are chosen: by the user, or the first time by looking for them. */
     private void settle(Runnable done) {
-        if (starting || options.optBoolean("found") && options.optInt("looked", 1) >= LOOKED) {
+        if (starting || entities.isEmpty() || options.optBoolean("found") && options.optInt("looked", 1) >= LOOKED) {
             done.run();
         } else {
             findEnergy(done);
@@ -535,11 +658,12 @@ public final class Home {
 
             private void finish(String grid, String solar, String charger, String battery,
                     String price, boolean sunny) {
-                boolean before = options.optBoolean("found"); // By a version that knew fewer kinds.
+                // A version that knew fewer kinds can have looked before.
+                int before = options.optBoolean("found") ? options.optInt("looked", 1) : 0;
                 JSONObject chosen = options.optJSONObject("energy");
                 chosen = chosen == null ? new JSONObject() : chosen;
                 for (String what : ENERGY) {
-                    if (before && !what.equals("grid")) {
+                    if (before > 0 && !(what.equals("grid") && before < 2) && !what.equals("heat")) {
                         continue;
                     }
                     String id = what.equals("grid") && !grid.isEmpty() ? grid
@@ -590,6 +714,8 @@ public final class Home {
         WORDS.put("use", "home|house|huis|consumption|verbruik|usage|load|maison|haus");
         WORDS.put("grid", "grid|net|p1|p1_meter|dsmr|slimme_meter|smart_meter|power_consumed|power_meter"
                 + "|active_power|actief_vermogen|main_meter|hoofdmeter|pac2200|netafname");
+        WORDS.put("heat", "heat_pump|heatpump|warmtepomp|altherma|daikin|warmepumpe|pompe_a_chaleur|ecodan"
+                + "|vaillant|nibe|panasonic_heat|aquarea");
         WORDS.put("solar", "solar|pv|inverter|zon|omvormer|photovoltaic|solaire");
         WORDS.put("forecast", "forecast|solcast|prognose|production_today|estimated.*today");
         WORDS.put("ev", "charger|wallbox|ev|laadpaal|evse|charging|lader|easee|zappi|ohme|openevse");
@@ -617,6 +743,9 @@ public final class Home {
         }
         if (what.equals("battery") && score(text, "car") > 0
                 || (what.equals("use") || what.equals("solar")) && t.matches(".*(batter|accu).*")
+                || what.equals("heat") && t.matches(".*(output|produc|thermal|capacity|opbrengst|afgifte|geleverd"
+                        + "|average|gemiddeld).*")
+                || what.equals("use") && t.matches(".*(heat_?pump|warmtepomp|altherma).*")
                 || what.equals("grid") && t.matches(".*(export|injecti|terug|return|produc|solar|inverter"
                         + "|omvormer|charger|laad|wallbox|socket|plug|stekker|batter|accu|piek|average"
                         + "|gemiddeld).*")
@@ -899,17 +1028,12 @@ public final class Home {
 
     // ---- From now on ----
 
-    private void subscribe(final int mine) {
-        unsubscribe();
-        final List<String> ids = new ArrayList<String>(tracks.keySet());
-        ids.addAll(energy.values());
-        ids.remove(DASHBOARD);
-        started = true;
-        changed.run();
+    /** Hears every change from now on. Returns the number of the connection. */
+    private int follow(final int mine, List<String> ids) {
         if (ids.isEmpty()) {
-            return;
+            return 0;
         }
-        subscription = client.send(Account.json("type", "subscribe_entities",
+        return client.send(Account.json("type", "subscribe_entities",
                 "entity_ids", new JSONArray(ids)), new HaClient.Reply() {
             @Override
             void onEvent(JSONObject event) {
@@ -919,12 +1043,12 @@ public final class Home {
                 JSONObject all = event.optJSONObject("a");
                 for (Iterator<String> i = keys(all); i.hasNext(); ) {
                     String id = i.next();
-                    live(id, all.optJSONObject(id));
+                    live(id, all.optJSONObject(id), false);
                 }
                 JSONObject some = event.optJSONObject("c");
                 for (Iterator<String> i = keys(some); i.hasNext(); ) {
                     String id = i.next();
-                    live(id, some.optJSONObject(id).optJSONObject("+"));
+                    live(id, some.optJSONObject(id).optJSONObject("+"), true);
                 }
                 changed.run();
             }
@@ -935,7 +1059,8 @@ public final class Home {
         return (o == null ? new JSONObject() : o).keys();
     }
 
-    private void live(String id, JSONObject now) {
+    /** News about one entity. A change is from this moment, whatever the clock of the server says. */
+    private void live(String id, JSONObject now, boolean change) {
         if (now == null) {
             return;
         }
@@ -971,7 +1096,8 @@ public final class Home {
             return; // Only another detail changed, such as the temperature.
         }
         double at = now.optDouble("lc", now.optDouble("lu", 0)) * 1000;
-        set(t, state, attributes, at > 0 ? Math.round(at) : System.currentTimeMillis(), true);
+        set(t, state, attributes, change || at <= 0 ? System.currentTimeMillis() : Math.round(at), true);
+        t.live = true;
         sortLog();
     }
 
@@ -1069,7 +1195,7 @@ public final class Home {
     /** Everything for the background, in the form that assistant.html expects. */
     public JSONObject snapshot() {
         JSONArray rings = new JSONArray();
-        for (Track t : tracks.values()) {
+        for (Track t : ringed()) {
             JSONArray periods = new JSONArray();
             for (long[] p : t.periods) {
                 periods.put(new JSONArray().put(p[0]).put(p[1]));
