@@ -24,7 +24,7 @@ Turns a YC-SM08P Android wall tablet into a personal assistant with a face, for 
 | | |
 |---|---|
 | **Android** | **8.0 (Oreo) or newer**, with a microphone and a speaker |
-| **Tablet** | Made for the YC-SM08P. Other Android tablets should work too, but have not been tested. Home Assistant then still shows them as a YC-SM08P. |
+| **Tablet** | This works on any Android tablet, except the LED functionality for the YC-SM08P tablet. Other Android tablets should work too, but have not been tested. |
 | **Home Assistant** | 2026.2 or newer, with a voice assistant that can hear and speak |
 
 ## Quick start
