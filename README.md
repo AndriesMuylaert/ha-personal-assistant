@@ -136,6 +136,7 @@ The app uses Home Assistant's own **Model Context Protocol Server** for one thin
 |---|---|---|
 | Wake words, questions, voice control, timers, announcements | ✅ | ✅ |
 | Devices that a spoken command just switched | ✅ | ✅ |
+| The same, when your AI assistant does not tell which devices it switched: the device or room you named | ✅ | – |
 | Device buttons when you open the assistant by touch | ✅ | – |
 
 So skip this step if you only want to talk.
@@ -237,6 +238,7 @@ To use your own model, replace a `.tflite` and `.json` pair in `android-app/app/
 - **It does not react to the wake word.** Open the app and look at the bar under **Wake words** while you say it. If it says there is no sound, another app is using the microphone, or Android blocks it. Check the three permissions, and restart the tablet.
 - **"Home Assistant can't understand speech yet" or "can't speak yet".** The assistant misses a speech engine. See [Before you start](#before-you-start-a-voice-assistant-in-home-assistant).
 - **It understands you, but does nothing.** Expose the device under **Settings > Voice assistants > Expose**.
+- **No button after a spoken command.** Check in **MCP devices** in the app that the buttons are on, and the kind of the device too. A lamp behind a switch is a switch. If your AI assistant only answers with text, also add the MCP server (step 2) and expose the device.
 - **No devices when you open it by touch.** Add the MCP server (step 2), and expose the devices. Then check **MCP devices** in the app: only the kinds that are on there appear.
 - **The app cannot find Home Assistant.** Type the IP address, like `192.168.1.10`. Android 11 often cannot find names that end in `.local`.
 - **The Siri look appears instead of the avatar.** Update **Android System WebView** and restart the tablet. Under **Avatar or Siri look** you see the reason.

@@ -8,7 +8,7 @@ from homeassistant.components.assist_pipeline import async_update_pipeline
 from homeassistant.components.assist_pipeline.pipeline import async_get_pipeline
 from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import device_registry as dr, intent
+from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er, intent
 from homeassistant.setup import async_setup_component
 import pytest
 
@@ -129,6 +129,68 @@ async def test_home_control_and_tiles(
     app.do("toggle 0")
     await app.until(tiles=["Kitchen light=off"])
     assert hass.states.get("input_boolean.kitchen_light").state == "off"
+
+
+async def test_tiles_from_ai(hass: HomeAssistant, app, integration, use_agent, hass_access_token) -> None:
+    """An AI assistant only answers with text. What its tools switched still appears."""
+    for name in ("kitchen_light", "hall_light"):
+        async_expose_entity(hass, "conversation", f"input_boolean.{name}", True)
+    await connect(hass, app, hass_access_token)
+    use_agent.tools = [{"name": "Kitchen light"}, {"name": "Hall light"}]
+    app.do("ask turn on everything")
+    await app.until(tiles=["Kitchen light=on", "Hall light=on"], answer="The light is on.")
+    app.do("toggle 1")
+    await app.until(tiles=["Kitchen light=on", "Hall light=off"])
+    await asyncio.sleep(2)
+    assert app.seen[-1]["tiles"] == ["Kitchen light=on", "Hall light=off"]
+
+
+async def test_tiles_stay_for_a_question_back(
+    hass: HomeAssistant, app, integration, use_agent, hass_access_token
+) -> None:
+    """The assistant asks something and listens: the device is still there to tap."""
+    async_expose_entity(hass, "conversation", "input_boolean.kitchen_light", True)
+    await connect(hass, app, hass_access_token)
+    use_agent.tools = [{"name": "Kitchen light"}]
+    use_agent.answer = "The light is on. Anything else?"
+    await talk(hass, app, "Hey Jarvis")
+    await app.until(tiles=["Kitchen light=on"], phase="SPEAKING")
+    await app.until(tiles=["Kitchen light=on"], phase="LISTENING")
+
+
+async def test_slow_device(hass: HomeAssistant, app, voice, hass_access_token) -> None:
+    """A lamp that reports late is not shown as off forever."""
+    async_expose_entity(hass, "conversation", "input_boolean.kitchen_light", True)
+    await connect(hass, app, hass_access_token, satellite=False)
+    app.do("ask turn on Kitchen light")
+    await app.until(tiles=["Kitchen light=on"])
+    hass.states.async_set("input_boolean.kitchen_light", "off")
+    await app.until(tiles=["Kitchen light=off"])
+
+
+async def test_tiles_by_name_or_room(
+    hass: HomeAssistant, app, integration, use_agent, hass_access_token
+) -> None:
+    """Nothing says what was switched: then the named device, or the named room."""
+    room = ar.async_get(hass).async_create("Kitchen")
+    er.async_get(hass).async_update_entity("input_boolean.kitchen_light", area_id=room.id)
+    for name in ("kitchen_light", "hall_light"):
+        async_expose_entity(hass, "conversation", f"input_boolean.{name}", True)
+    result = await hass.config_entries.flow.async_init("mcp_server", context={"source": "user"})
+    fields = {"llm_hass_api": ["assist"]} if result["data_schema"] else {}
+    await hass.config_entries.flow.async_configure(result["flow_id"], fields)
+    await hass.async_block_till_done()
+    await connect(hass, app, hass_access_token)
+    use_agent.tools = []
+    use_agent.answer = "Done."
+    app.do("ask turn on the light in the kitchen!")
+    await app.until(tiles=["Kitchen light=off"])
+    app.do("ask is the HALL light on")
+    await app.until(tiles=["Hall light=off"])
+    app.do("ask what is the time")
+    await app.until(answer="Done.")
+    await asyncio.sleep(1)
+    assert app.seen[-1]["tiles"] == []
 
 
 async def test_mcp(hass: HomeAssistant, app, integration, voice, hass_access_token) -> None:

@@ -14,6 +14,9 @@ public final class Tile {
     /** Null when the tile came through MCP, which only knows names. */
     public final String entityId;
     public String state;
+    /** What the device and its rooms are called, in small letters. Empty when not known. */
+    String[] names = {};
+    String[] areas = {};
     public boolean busy;
 
     Tile(String name, String domain, String state, String entityId) {

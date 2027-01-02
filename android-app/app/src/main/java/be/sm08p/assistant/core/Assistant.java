@@ -9,7 +9,9 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -114,6 +116,9 @@ public final class Assistant implements HaClient.Listener {
     private boolean listenAgain;
     private int announcement;
     private int closing;
+    /** The devices that were switched in this conversation: entity and name. */
+    private final Map<String, String> switched = new LinkedHashMap<String, String>();
+    private int tileRound;
     private long lastWake;
 
     // Guarded by audioLock.
@@ -512,6 +517,9 @@ public final class Assistant implements HaClient.Listener {
             answer = "";
         } else if (type.equals("intent-progress")) {
             JSONObject delta = data.optJSONObject("chat_log_delta");
+            if (delta != null && "tool_result".equals(delta.optString("role"))) {
+                switched(delta.optJSONObject("tool_result")); // An AI assistant used a tool.
+            }
             if (delta != null && "assistant".equals(delta.optString("role"))) {
                 answer = ""; // A new message, for example after using a tool.
             }
@@ -561,11 +569,8 @@ public final class Assistant implements HaClient.Listener {
         if (plain != null && !plain.optString("speech").isEmpty()) {
             answer = plain.optString("speech");
         }
-        JSONObject data = response.optJSONObject("data");
-        JSONArray success = data == null ? null : data.optJSONArray("success");
-        if (success != null && success.length() > 0) {
-            loadTiles(success);
-        }
+        switched(response);
+        loadAnswered();
     }
 
     private void speak(String url) {
@@ -610,7 +615,12 @@ public final class Assistant implements HaClient.Listener {
                 handler = 0;
                 early = new ByteArrayOutputStream();
             }
+            List<Tile> shown = tiles;
             listen(null);
+            if (phase == Phase.LISTENING) {
+                tiles = shown; // A question back, so the devices are still what it is about.
+                device.changed();
+            }
             return;
         }
         phase = Phase.SHOWING;
@@ -763,6 +773,7 @@ public final class Assistant implements HaClient.Listener {
             return;
         }
         final int mine = run;
+        final int round = tileRound;
         background.execute(new Runnable() {
             @Override
             public void run() {
@@ -789,38 +800,121 @@ public final class Assistant implements HaClient.Listener {
                         return t.isOn() ? 2 : t.canToggle() ? 1 : 0;
                     }
                 });
-                showTiles(mine, all.subList(0, Math.min(info.maxTiles, all.size())), missing);
+                showTiles(mine, round, all.subList(0, Math.min(info.maxTiles, all.size())), missing);
             }
         });
     }
 
-    private void loadTiles(final JSONArray success) {
+    /** Remembers a device that was just switched, once. */
+    private void switched(JSONObject response) {
+        JSONObject data = response == null ? null : response.optJSONObject("data");
+        JSONArray success = data == null ? null : data.optJSONArray("success");
+        for (int i = 0; success != null && i < success.length(); i++) {
+            JSONObject s = success.optJSONObject(i);
+            if (s != null && "entity".equals(s.optString("type")) && !s.optString("id").isEmpty()) {
+                switched.put(s.optString("id"), s.optString("name", s.optString("id")));
+            }
+        }
+    }
+
+    /** Shows the devices that the answer is about, and looks again when slow ones have switched. */
+    private void loadAnswered() {
+        final Map<String, String> devices = new LinkedHashMap<String, String>(switched);
+        final String said = words(heard + " " + answer);
         final int mine = run;
+        final int round = ++tileRound;
+        for (int ms : new int[] {0, 1500, 5000}) {
+            loop.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (mine == run && round == tileRound) {
+                        loadAnswered(devices, said, mine, round);
+                    }
+                }
+            }, ms);
+        }
+    }
+
+    private void loadAnswered(final Map<String, String> devices, final String said, final int mine,
+            final int round) {
         background.execute(new Runnable() {
             @Override
             public void run() {
-                List<Tile> found = new ArrayList<Tile>();
-                for (int i = 0; i < success.length() && found.size() < info.maxTiles; i++) {
-                    JSONObject s = success.optJSONObject(i);
-                    if (s == null || !"entity".equals(s.optString("type"))) {
-                        continue;
+                final List<Tile> found = devices.isEmpty() ? mentioned(said) : states(devices);
+                loop.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (mine == run && round == tileRound && phase != Phase.HIDDEN
+                                && !found.isEmpty()) {
+                            tiles = new ArrayList<Tile>(found);
+                            device.changed();
+                        }
                     }
-                    String id = s.optString("id");
-                    if (!shown(id.substring(0, Math.max(0, id.indexOf('.'))))) {
-                        continue;
-                    }
-                    try {
-                        JSONObject state = Http.get(account.url() + "/api/states/" + id,
-                                account.accessToken());
-                        found.add(new Tile(s.optString("name", id), id.substring(0, id.indexOf('.')),
-                                describe(state), id));
-                    } catch (IOException ignored) {
-                        // Not visible for this user.
-                    }
-                }
-                showTiles(mine, found, false);
+                });
             }
         });
+    }
+
+    private List<Tile> states(Map<String, String> devices) {
+        List<Tile> found = new ArrayList<Tile>();
+        for (Map.Entry<String, String> d : devices.entrySet()) {
+            String id = d.getKey();
+            String domain = id.substring(0, Math.max(0, id.indexOf('.')));
+            if (!shown(domain) || found.size() >= info.maxTiles) {
+                continue;
+            }
+            try {
+                JSONObject state = Http.get(account.url() + "/api/states/" + id,
+                        account.accessToken());
+                found.add(new Tile(d.getValue(), domain, describe(state), id));
+            } catch (IOException ignored) {
+                // Not visible for this user.
+            }
+        }
+        return found;
+    }
+
+    /**
+     * Some AI assistants do not tell which devices they switched. Then these are the devices that
+     * were named, or else the ones in the room that was named.
+     */
+    private List<Tile> mentioned(String said) {
+        List<Tile> named = new ArrayList<Tile>();
+        List<Tile> inRoom = new ArrayList<Tile>();
+        if (info.domains != null && info.domains.isEmpty()) {
+            return named;
+        }
+        try {
+            for (Tile t : mcp.tiles()) {
+                if (!shown(t.domain)) {
+                    continue;
+                }
+                if (says(said, t.names)) {
+                    named.add(t);
+                } else if (t.canToggle() && says(said, t.areas)) {
+                    inRoom.add(t);
+                }
+            }
+        } catch (IOException e) {
+            device.log("MCP: " + e.getMessage());
+        }
+        List<Tile> found = named.isEmpty() ? inRoom : named;
+        return found.subList(0, Math.min(Math.min(6, info.maxTiles), found.size()));
+    }
+
+    private static boolean says(String said, String[] names) {
+        for (String name : names) {
+            String n = words(name);
+            if (n.length() > 3 && said.contains(n)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Only letters and digits in small letters, with one space around every word. */
+    private static String words(String text) {
+        return " " + text.toLowerCase().replaceAll("[^\\p{L}\\p{N}]+", " ").trim() + " ";
     }
 
     private boolean shown(String domain) {
@@ -894,12 +988,12 @@ public final class Assistant implements HaClient.Listener {
         return state.optString("state") + (unit.isEmpty() ? "" : " " + unit);
     }
 
-    private void showTiles(final int mine, final List<Tile> found, final boolean missing) {
+    private void showTiles(final int mine, final int round, final List<Tile> found, final boolean missing) {
         loop.post(new Runnable() {
             @Override
             public void run() {
                 mcpMissing = missing;
-                if (mine == run && phase != Phase.HIDDEN) {
+                if (mine == run && round == tileRound && phase != Phase.HIDDEN) {
                     tiles = new ArrayList<Tile>(found);
                     device.changed();
                 }
@@ -913,6 +1007,7 @@ public final class Assistant implements HaClient.Listener {
             return;
         }
         final boolean on = !tile.isOn();
+        tileRound++; // What was asked for before would show the old state.
         tile.busy = true;
         if (phase == Phase.LISTENING) {
             endAudio(true);
@@ -991,6 +1086,7 @@ public final class Assistant implements HaClient.Listener {
         listenAgain = false;
         typing = false;
         tiles = new ArrayList<Tile>();
+        switched.clear();
         device.changed();
         return run;
     }

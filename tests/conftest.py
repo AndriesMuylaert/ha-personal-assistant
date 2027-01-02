@@ -19,7 +19,7 @@ from homeassistant.components.assist_pipeline.pipeline import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import intent
+from homeassistant.helpers import intent, llm
 from homeassistant.setup import async_setup_component
 import pytest
 from pytest_homeassistant_custom_component.common import (
@@ -90,10 +90,14 @@ class FakeAgent(conversation.ConversationEntity):
 
     def __init__(self) -> None:
         self.heard: list[tuple[str, str | None]] = []
+        self.tools: list[dict[str, Any]] | None = None
+        self.answer = "The light is on."
 
     async def _async_handle_message(self, user_input, chat_log):
         """Answer, and keep the conversation open when the answer is a question."""
         self.heard.append((user_input.text, chat_log.conversation_id))
+        if self.tools is not None:
+            return await self._use_tools(user_input, chat_log)
         answer = "Which room?" if "light" in user_input.text else "Done."
 
         async def stream():
@@ -107,6 +111,32 @@ class FakeAgent(conversation.ConversationEntity):
         response.async_set_speech(answer)
         return conversation.ConversationResult(
             response, chat_log.conversation_id, continue_conversation=answer[-1] == "?"
+        )
+
+
+    async def _use_tools(self, user_input, chat_log):
+        """Switch devices like an AI assistant, and only return a text."""
+        await chat_log.async_provide_llm_data(
+            user_input.as_llm_context("fake"), "assist", None, None
+        )
+        tool = next(t.name for t in chat_log.llm_api.tools if t.name.endswith("HassTurnOn"))
+
+        async def stream(*items):
+            for item in items:
+                yield item
+
+        for number, args in enumerate(self.tools):
+            call = llm.ToolInput(tool_name=tool, tool_args=args, id=str(number))
+            deltas = stream({"role": "assistant"}, {"tool_calls": [call]})
+            async for _ in chat_log.async_add_delta_content_stream(self.entity_id, deltas):
+                pass
+        deltas = stream({"role": "assistant"}, {"content": self.answer})
+        async for _ in chat_log.async_add_delta_content_stream(self.entity_id, deltas):
+            pass
+        response = intent.IntentResponse(language="en")
+        response.async_set_speech(self.answer)
+        return conversation.ConversationResult(
+            response, chat_log.conversation_id, continue_conversation=self.answer[-1] == "?"
         )
 
 
@@ -187,7 +217,7 @@ async def voice(hass: HomeAssistant, tmp_path: Path, mock_tts_cache: None):
         mock_platform(hass, f"fake.{domain}", platform(entity))
     assert await async_setup_component(hass, "homeassistant", {})
     for name in ("http", "api", "auth", "websocket_api", "conversation", "intent", "assist_pipeline", "input_boolean"):
-        config = {"kitchen_light": {"name": "Kitchen light"}} if name == "input_boolean" else {}
+        config = {"kitchen_light": {"name": "Kitchen light"}, "hall_light": {"name": "Hall light"}} if name == "input_boolean" else {}
         assert await async_setup_component(hass, name, {name: config})
 
     class Flow(ConfigFlow, domain="fake"):

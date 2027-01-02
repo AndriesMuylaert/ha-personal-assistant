@@ -125,22 +125,30 @@ public final class Mcp {
         String name = null;
         String domain = null;
         String state = null;
+        String names = "";
+        String areas = "";
         for (String line : (text + "\n- end:").split("\n")) {
             if (line.startsWith("- ")) {
                 if (name != null && domain != null && state != null) {
-                    tiles.add(new Tile(name, domain, state, null));
+                    Tile tile = new Tile(name, domain, state, null);
+                    tile.names = names.toLowerCase().split(", ");
+                    tile.areas = areas.toLowerCase().split(", ");
+                    tiles.add(tile);
                 }
                 name = domain = state = null;
+                names = areas = "";
                 line = "  " + line.substring(2);
             }
             if (line.startsWith("  names:")) {
-                name = value(line);
+                name = names = value(line);
                 int comma = name.indexOf(", "); // The rest are aliases.
                 name = comma > 0 ? name.substring(0, comma) : name;
             } else if (line.startsWith("  domain:")) {
                 domain = value(line);
             } else if (line.startsWith("  state:")) {
                 state = value(line);
+            } else if (line.startsWith("  areas:")) {
+                areas = value(line);
             }
         }
         return tiles;
