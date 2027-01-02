@@ -1,6 +1,9 @@
 package be.sm08p.assistant;
 
 import android.content.Context;
+import android.content.IntentFilter;
+import android.content.Intent;
+import android.os.BatteryManager;
 import android.os.Handler;
 import android.util.Base64;
 import android.util.Log;
@@ -81,6 +84,31 @@ final class Avatar {
         return web;
     }
 
+    /** Fills the battery in her chest, again every half minute while she is on the screen. */
+    private final Runnable charge = new Runnable() {
+        @Override
+        public void run() {
+            if (visible && web != null) {
+                if (ready) {
+                    Web.call(web, "battery", String.valueOf(battery(web.getContext())));
+                }
+                handler.postDelayed(this, ready ? 30000 : 1000);
+            }
+        }
+    };
+
+    /** How full the battery of the tablet is, from 0 to 100, or -1 without a battery. */
+    static int battery(Context context) {
+        Intent now = context.getApplicationContext().registerReceiver(null,
+                new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        if (now == null || !now.getBooleanExtra(BatteryManager.EXTRA_PRESENT, true)) {
+            return -1;
+        }
+        int level = now.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+        int full = now.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+        return level < 0 || full <= 0 ? -1 : Math.min(100, Math.round(level * 100f / full));
+    }
+
     /** Starts or stops drawing. */
     void show(boolean show, boolean saver) {
         if (web == null) {
@@ -92,8 +120,11 @@ final class Avatar {
                 web.onResume();
                 homeWaits = false;
                 homeChanged(); // A moment later: first her face.
+                handler.removeCallbacks(charge);
+                handler.post(charge);
             } else {
                 web.onPause();
+                handler.removeCallbacks(charge);
             }
         }
         if (show) {

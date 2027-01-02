@@ -73,6 +73,7 @@ const Avatar = (canvas, D, fine = true) => {
   void main(){ vec3 q = p; float y = p.y+.5, z = p.z+2.; vec3 j = vec3(0., y*.9638-z*-.2667*-1.-y, y*.2667+z*.9638-z); q += j*jaw*m.w;
     N = normalize(mix(n,rot*n,m.z)); P = pose(q,m.z); C = c; M = m; O = p; gl_Position = proj*vec4(P,1.); }`;
   const FS_BODY = LIGHT + `
+  uniform float level;
   varying vec3 N; varying vec3 P; varying vec4 C; varying vec4 M; varying vec3 O;
   void main(){
     vec3 n = normalize(N), v = normalize(eye-P); if(dot(n,v)<0.) n = -n;
@@ -87,9 +88,18 @@ const Avatar = (canvas, D, fine = true) => {
       b = mix(b,DK,max(s1,max(s2,s3))); em += AA(y-line+.22,.05)*step(3.,x)*.9;
       b = mix(DK,b,panel); mt = mix(0.,mt,panel); gl = mix(.35,gl,panel);
       float rail = smoothstep(vee-.12,vee-.08,x)*(1.-smoothstep(vee+.08,vee+.12,x))*step(y,top); em += rail*.95;
-      float core = smoothstep(.62,.56,x)*smoothstep(-13.9,-13.96,y)*smoothstep(-18.1,-18.04,y); float fr = smoothstep(.86,.82,x)*smoothstep(-13.6,-13.66,y)*smoothstep(-18.4,-18.34,y);
-      b = mix(b,ST,fr*(1.-core)); em += core*(.75+.25*sin(y*9.+time*3.));
-      c = lit(n,v,b,gl,mt,0.,1.) + (tint*1.5+vec3(.25,.4,.45))*em*glow;
+      vec3 charge = vec3(0.);
+      if(level<0.){                       // no battery: only a light
+        float core = smoothstep(.62,.56,x)*smoothstep(-13.9,-13.96,y)*smoothstep(-18.1,-18.04,y); float fr = smoothstep(.86,.82,x)*smoothstep(-13.6,-13.66,y)*smoothstep(-18.4,-18.34,y);
+        b = mix(b,ST,fr*(1.-core)); em += core*(.75+.25*sin(y*9.+time*3.));
+      } else {                            // the battery of the tablet, full up to its level
+        float inside = smoothstep(.66,.61,x)*smoothstep(-14.16,-14.21,y)*smoothstep(-18.09,-18.04,y), fr = smoothstep(.87,.82,x)*smoothstep(-13.92,-13.97,y)*smoothstep(-18.34,-18.29,y);
+        fr = max(fr,smoothstep(.40,.35,x)*smoothstep(-13.68,-13.73,y)*step(-14.,y));
+        float h = (y+18.04)/3.84, part = abs(fract(h*10.)-.5), cell = smoothstep(.47,.40,part)*smoothstep(.60,.54,x);
+        b = mix(b,mix(vec3(.50,.55,.62),vec3(.004,.02,.012),inside),fr); mt = mix(mt,.1,fr*(1.-inside));
+        charge = vec3(.10,.95,.28)*inside*cell*mix(.07,1.15*(.8+.3*(1.-x/.6)),step(h,level));
+      }
+      c = lit(n,v,b,gl,mt,0.,1.) + (tint*1.5+vec3(.25,.4,.45))*em*glow + charge;
       c *= mix(.45,1.,smoothstep(-9.8,-11.6,y));
     } else {
       c = lit(n,v,C.rgb,M.x,M.y,0.,1.);
@@ -275,7 +285,7 @@ const Avatar = (canvas, D, fine = true) => {
   return {
     // f: face values 0..1, h: {yaw, pitch, roll, x, y}, gaze: [x, y], view: {scale, x, y} in the canvas
     // still: only the body, which a page can keep as a picture in front of the rest
-    draw(f, h, gaze, view, time, glow, tint, pupil, onlyStill) {
+    draw(f, h, gaze, view, time, glow, tint, pupil, onlyStill, level = -1) {
       const w = canvas.width, hh = canvas.height; gl.viewport(0, 0, w, hh); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       let moved = false; if (!onlyStill) for (const n in M) if (Math.abs((last[n] || 0) - f[n]) > .002) { moved = true; break; }
       if (moved) { // every expression has its own change of shape and of direction; add what is active
@@ -290,7 +300,7 @@ const Avatar = (canvas, D, fine = true) => {
       const proj = [kx, 0, 0, 0, 0, ky, 0, 0, -ox, -oy, -(fa + n) / (fa - n), -1, 0, -ky * EYE[1], (fa + n) / (fa - n) * EYE[2] - 2 * fa * n / (fa - n), EYE[2]]; proj[12] = ox * EYE[2]; proj[13] += oy * EYE[2];
       const common = P => { gl.useProgram(P.p); const u = P.u; gl.uniformMatrix4fv(u.proj, false, proj); gl.uniformMatrix3fv(u.rot, false, rot); gl.uniform3f(u.pivot, 0, -7.3, -3); gl.uniform3f(u.shift, h.x, h.y, 0); gl.uniform1f(u.jaw, f.jaw || 0); gl.uniform3f(u.eye, ...EYE); gl.uniform1f(u.glow, glow); gl.uniform1f(u.time, time); gl.uniform3f(u.tint, ...tint); off(); };
       const solid = (P, B) => { attr(P.a('p'), B.p, 3); attr(P.a('n'), B.n, 3); attr(P.a('c'), B.c, 4); attr(P.a('m'), B.m, 4); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, B.i); gl.drawElements(gl.TRIANGLES, B.N, gl.UNSIGNED_SHORT, 0); };
-      if (onlyStill) { common(pBody); solid(pBody, still); return; }
+      if (onlyStill) { common(pBody); gl.uniform1f(pBody.u.level, level); solid(pBody, still); return; }
       common(pFace); gl.uniform1i(pFace.u.skinT, 0); gl.uniform1i(pFace.u.maskT, 1); attr(pFace.a('p'), bPos, 3); attr(pFace.a('n'), bNor, 3); attr(pFace.a('uv'), bUv, 2, gl.UNSIGNED_SHORT, true); attr(pFace.a('t'), bTag, 1); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bIdx); gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_SHORT, 0);
       common(pEye); const gx = gaze[0], gy = gaze[1], look = V.norm([Math.sin(gx), Math.sin(gy), Math.cos(gx) * Math.cos(gy)]);
       eyes.forEach((B, i) => { gl.uniform3f(pEye.u.look, ...V.norm([look[0] + (i ? -.03 : .03), look[1], look[2]])); gl.uniform3f(pEye.u.eyeC, ...EC(i ? 1 : -1)); gl.uniform1f(pEye.u.pupil, pupil); gl.uniform1f(pEye.u.lid, -.05 + .5 * (i ? f.blinkL : f.blinkR)); solid(pEye, B); });
@@ -298,10 +308,15 @@ const Avatar = (canvas, D, fine = true) => {
       if (moved) updateLashes(f); off(); gl.disable(gl.CULL_FACE); attr(0, lash.b, 3); gl.vertexAttrib3f(1, 0, 0, 1); gl.vertexAttrib4f(2, .004, .004, .007, 0); gl.vertexAttrib4f(3, .1, 0, 1, 0); gl.drawArrays(gl.TRIANGLES, 0, lashN);
     },
     // Draws the body that stands still into a canvas of its own, which belongs in front of this one.
-    body(target, view, tint) {
+    // level: how full the battery of the tablet is, from 0 to 1. Left out for a tablet without one.
+    body(target, view, tint, level = -1) {
       const w = canvas.width, h = canvas.height; canvas.width = target.width; canvas.height = target.height;
-      this.draw({}, {yaw: 0, pitch: 0, roll: 0, x: 0, y: 0}, [0, 0], view, 0, 1, tint, .15, true);
+      this.draw({}, {yaw: 0, pitch: 0, roll: 0, x: 0, y: 0}, [0, 0], view, 0, 1, tint, .15, true, level);
       const c = target.getContext('2d'); c.globalCompositeOperation = 'copy'; c.drawImage(canvas, 0, 0); canvas.width = w; canvas.height = h;
+      if (level >= 0) { // the number, on the dark part above it
+        const k = view.scale * .985; c.globalCompositeOperation = 'source-over'; c.font = `700 ${k * (level > .995 ? .84 : .98)}px Roboto,"Segoe UI",sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.shadowColor = 'rgba(40,255,110,.8)'; c.shadowBlur = k * .3; c.fillStyle = '#c9ffd6'; c.fillText(Math.round(level * 100) + '%', view.x, view.y + k * (13.05 + EYE[1])); c.shadowBlur = 0;
+      }
     }, gl, ready: () => loaded === 2
   };
 };

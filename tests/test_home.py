@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import date, timedelta
 import json
 
 from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, SupportsResponse
+from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.components.recorder.common import (
     async_wait_recording_done,
 )
@@ -104,6 +106,105 @@ async def test_own_choices(hass: HomeAssistant, app, hass_access_token: str) -> 
     app.do("choices")
     lists = await app.until_key("choices")
     assert {"id": "sensor.home_power", "n": "Home power", "k": "power"} in lists["sensors"]
+
+
+def quarters(name: str, price: str, offset: int = 0) -> list[dict]:
+    """Prices for each quarter of today, like the integrations give them."""
+    day = dt_util.start_of_local_day()
+    return [
+        {name: (day + timedelta(minutes=15 * i)).isoformat(), price: round(0.1 + i / 1000 + offset, 3)}
+        for i in range(96)
+    ]
+
+
+async def add_prices(hass: HomeAssistant) -> None:
+    """A home battery, and sensors with a price that should not be taken."""
+    money = {"unit_of_measurement": "EUR/kWh"}
+    percent = {"unit_of_measurement": "%", "device_class": "battery"}
+    hass.states.async_set(
+        "sensor.batteries_state_of_capacity", "78", percent | {"friendly_name": "Batteries State of capacity"}
+    )
+    hass.states.async_set("sensor.my_injection_price", "0.03", money | {"today": quarters("start", "all_in")})
+    hass.states.async_set("sensor.home_battery_power", "900", {"unit_of_measurement": "W", "device_class": "power"})
+
+
+async def test_battery_and_price(hass: HomeAssistant, app, hass_access_token: str) -> None:
+    """The home battery is not the car, and a sensor can have the prices of today."""
+    await add_house(hass)
+    await add_prices(hass)
+    rows = quarters("start", "all_in")
+    hass.states.async_set("sensor.mega_current_price", "0.15", {"unit_of_measurement": "EUR/kWh", "today": rows})
+    await connect(hass, app, hass_access_token, satellite=False)
+    home(app)
+    seen = await snapshot(app, lambda h: len(h["energy"]) == 6)
+    assert seen["energy"] == {
+        "solar": 2.4, "use": 0.512, "ev": 3.7, "car": 61, "battery": 78, "price": 0.15
+    }
+    assert seen["price_unit"] == "€" and len(seen["prices"]) == 96
+    start = dt_util.start_of_local_day().timestamp() * 1000
+    assert seen["prices"][0] == [start, 0.1] and seen["prices"][95] == [start + 95 * 900000, 0.195]
+
+    app.do("choices")
+    lists = await app.until_key("choices")
+    assert {"id": "sensor.mega_current_price", "n": "sensor.mega_current_price", "k": "price"} in lists["sensors"]
+
+
+async def test_price_forms(hass: HomeAssistant, app, hass_access_token: str) -> None:
+    """Other integrations: another form, a price for a MWh, and only numbers."""
+    await add_house(hass)
+    hass.states.async_set(
+        "sensor.nordpool_kwh_be", "20",
+        {"unit_of_measurement": "EUR/MWh", "raw_today": quarters("start", "value", 50)},
+    )
+    hass.states.async_set(
+        "sensor.other", "1", {"unit_of_measurement": "ct/kWh", "prices_today": [i for i in range(24)]}
+    )
+    await connect(hass, app, hass_access_token, satellite=False)
+    home(app)
+    seen = await snapshot(app, lambda h: h["prices"])
+    assert seen["energy"]["price"] == 0.02 and abs(seen["prices"][0][1] - 0.0501) < 1e-9
+    home(app, energy={"price": "sensor.other"})
+    seen = await snapshot(app, lambda h: len(h["prices"]) == 24)
+    assert seen["price_unit"] == "ct" and seen["prices"][23][1] == 23
+
+
+async def test_nord_pool(hass: HomeAssistant, app, hass_access_token: str) -> None:
+    """Nord Pool of Home Assistant itself has no list in the sensor, but answers a question."""
+    await add_house(hass)
+    assert await async_setup_component(hass, "config", {})
+    entry = MockConfigEntry(domain="nordpool")
+    entry.add_to_hass(hass)
+    sensor = er.async_get(hass).async_get_or_create(
+        "sensor", "nordpool", "be", suggested_object_id="nord_pool_be_current_price", config_entry=entry
+    )
+    hass.states.async_set(sensor.entity_id, "0.08", {"unit_of_measurement": "EUR/kWh"})
+    asked = []
+
+    async def prices(call):
+        asked.append(dict(call.data))
+        rows = quarters("start", "price")
+        return {"NL": [], "BE": [r | {"price": r["price"] * 1000} for r in rows]}
+
+    hass.services.async_register(
+        "nordpool", "get_prices_for_date", prices, supports_response=SupportsResponse.ONLY
+    )
+    await connect(hass, app, hass_access_token, satellite=False)
+    home(app)
+    seen = await snapshot(app, lambda h: len(h["prices"]) == 96)
+    assert seen["energy"]["price"] == 0.08 and abs(seen["prices"][1][1] - 0.101) < 1e-9
+    assert asked == [{"config_entry": entry.entry_id, "date": date.today().isoformat()}]
+
+
+async def test_price_from_history(hass: HomeAssistant, app, hass_access_token: str) -> None:
+    """Only a price for now: then what it was today."""
+    await add_house(hass)
+    for price in ("0.31", "0.28"):
+        hass.states.async_set("sensor.electricity_price", price, {"unit_of_measurement": "EUR/kWh"})
+    await async_wait_recording_done(hass)
+    await connect(hass, app, hass_access_token, satellite=False)
+    home(app)
+    seen = await snapshot(app, lambda h: h["prices"])
+    assert [p[1] for p in seen["prices"]] == [0.31, 0.28]
 
 
 async def test_energy_dashboard(hass: HomeAssistant, app, hass_access_token: str, monkeypatch) -> None:

@@ -83,7 +83,7 @@ Open the app from its icon for the settings. Each hexagon shows whether it is re
 | **Avatar or Siri look** | The look, and the screensaver. |
 | **MCP devices** | Which kinds of devices appear as buttons: lights, media players, cameras, groups, switches and more. |
 | **History background** | What the rings show, and how busy the background is. |
-| **Energy** | The sensors. They are filled in from your Energy dashboard, or found by name. |
+| **Energy** | The sensors: solar and its forecast, home usage, home battery, EV charger, car charge and the energy price of today. They are filled in from your Energy dashboard, or found by name. The price graph works with every sensor that keeps the prices of the day in its details, and with Nord Pool. |
 | **Avatar in front** | Let her stay on the screen. |
 | **Calendar** | Which calendars appear, with or without titles. None at first, because everyone in the room can read them. |
 

@@ -175,7 +175,7 @@ public class MainActivity extends Activity {
                 "connected", a != null && a.isConnected(), "satellite", a != null && a.isSatellite(),
                 "loggedOut", a != null && a.loggedOut,
                 "led", ledWorks == null ? JSONObject.NULL : ledWorks,
-                "avatar", Avatar.problem, "fps", Avatar.speed);
+                "avatar", Avatar.problem, "fps", Avatar.speed, "battery", Avatar.battery(this));
     }
 
     /** What the page can call. This runs on a thread of the WebView. */

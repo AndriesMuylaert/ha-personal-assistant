@@ -34,7 +34,7 @@ public final class Home {
     private static final List<String> MOTION = Arrays.asList("motion", "occupancy", "presence");
     private static final List<String> DOOR = Arrays.asList("door", "garage_door", "opening", "window",
             "garage", "gate");
-    private static final String[] ENERGY = {"use", "solar", "forecast", "ev", "car"};
+    private static final String[] ENERGY = {"use", "solar", "forecast", "ev", "car", "battery", "price"};
 
     private static final long DAY_MS = 24 * 3600 * 1000L;
     private static final int REFRESH_MS = 10 * 60000;
@@ -49,6 +49,8 @@ public final class Home {
         String state;
         String type;
         String unit;
+        /** Has a price for each hour, and not the same all day. */
+        boolean prices;
         double changed;
     }
 
@@ -80,6 +82,9 @@ public final class Home {
     private JSONObject statistics = new JSONObject();
     private JSONObject forecast = new JSONObject();
     private JSONArray events = new JSONArray();
+    /** Prices with their start in milliseconds, and the sensor and the day they are of. */
+    private JSONArray prices = new JSONArray();
+    private String pricesOf = "";
     /** Goes up with every new start, so that late answers are ignored. */
     private int round;
     private int subscription;
@@ -95,7 +100,7 @@ public final class Home {
 
     /**
      * What to show: "on", "rings" (a list of kinds), "calendars" (a list of entities), "no_energy",
-     * and "energy" (an entity for each of use, solar, forecast, ev and car. Missing means automatic,
+     * and "energy" (an entity for each of use, solar, forecast, ev, car, battery and price. Missing means automatic,
      * empty means not shown).
      */
     public void use(JSONObject options) {
@@ -162,6 +167,7 @@ public final class Home {
                     e.state = s.optString("state");
                     e.type = a.optString("device_class");
                     e.unit = a.optString("unit_of_measurement");
+                    e.prices = isPrice(e) && varies(priceList(a));
                     e.changed = parseTime(s.optString("last_changed"));
                     entities.put(e.id, e);
                 }
@@ -363,6 +369,8 @@ public final class Home {
     private void chooseEnergy(final int mine) {
         energy.clear();
         solarMeters.clear();
+        prices = new JSONArray();
+        pricesOf = "";
         if (options.optBoolean("no_energy")) {
             subscribe(mine);
             return;
@@ -384,12 +392,20 @@ public final class Home {
             @Override
             void onResult(JSONObject prefs) {
                 String solar = "";
+                String battery = "";
+                String price = "";
                 JSONArray sources = prefs.optJSONArray("energy_sources");
                 for (int i = 0; sources != null && i < sources.length(); i++) {
                     JSONObject s = sources.optJSONObject(i);
                     if ("solar".equals(s.optString("type"))) {
                         solarMeters.add(s.optString("stat_energy_from"));
                         solar = solar.isEmpty() ? s.optString("stat_rate") : solar;
+                    } else if ("battery".equals(s.optString("type")) && battery.isEmpty()) {
+                        battery = text(s, "stat_soc");
+                    } else if ("grid".equals(s.optString("type")) && price.isEmpty()) {
+                        JSONArray flows = s.optJSONArray("flow_from"); // Before Home Assistant 2026.
+                        price = text(flows == null || flows.length() == 0 ? s
+                                : flows.optJSONObject(0), "entity_energy_price");
                     }
                 }
                 String charger = "";
@@ -401,18 +417,20 @@ public final class Home {
                         charger = rate;
                     }
                 }
-                finish(solar, charger);
+                finish(solar, charger, battery, price);
             }
 
             @Override
             void onError(String code, String message) {
-                finish("", ""); // No Energy dashboard yet.
+                finish("", "", "", ""); // No Energy dashboard yet.
             }
 
-            private void finish(String solar, String charger) {
+            private void finish(String solar, String charger, String battery, String price) {
                 for (String what : ENERGY) {
                     String id = what.equals("solar") && !solar.isEmpty() ? solar
-                            : what.equals("ev") && !charger.isEmpty() ? charger : guess(what);
+                            : what.equals("ev") && !charger.isEmpty() ? charger
+                            : what.equals("battery") && !battery.isEmpty() ? battery
+                            : what.equals("price") ? guessPrice(price) : guess(what);
                     JSONObject chosen = options.optJSONObject("energy");
                     if (chosen != null && chosen.has(what)) {
                         id = chosen.optString(what);
@@ -426,6 +444,27 @@ public final class Home {
         });
     }
 
+    /** The price on the dashboard, unless only another one has a price for each hour. */
+    private String guessPrice(String dashboard) {
+        Entity known = entities.get(dashboard);
+        String best = guess("price");
+        return known == null || !known.prices && !best.isEmpty() && (entities.get(best).prices
+                || isNordPool(best)) ? best : dashboard;
+    }
+
+    private static String text(JSONObject o, String key) {
+        return o == null || o.isNull(key) ? "" : o.optString(key);
+    }
+
+    private static boolean isNordPool(String id) {
+        return id.matches(".*nord_?pool.*");
+    }
+
+    private static boolean isPrice(Entity e) {
+        String unit = e.unit.toLowerCase(Locale.ROOT);
+        return e.domain.equals("sensor") && (unit.endsWith("/kwh") || unit.endsWith("/mwh"));
+    }
+
     private static final Map<String, String> WORDS = new HashMap<String, String>();
 
     static {
@@ -434,6 +473,11 @@ public final class Home {
         WORDS.put("forecast", "forecast|solcast|prognose|production_today|estimated.*today");
         WORDS.put("ev", "charger|wallbox|ev|laadpaal|evse|charging|lader|easee|zappi|ohme|openevse");
         WORDS.put("car", "car|ev|auto|vehicle|wagen|voiture|tesla|ioniq|kia|volvo|bmw|polestar");
+        WORDS.put("battery", "home_battery|house_battery|thuisbatterij|thuisaccu|batteries|luna|luna2000"
+                + "|powerwall|byd|pylontech|sonnen|solar_battery|battery_soc|state_of_capacity"
+                + "|state_of_charge|battery_level|huawei|emma|ess|storage");
+        WORDS.put("price", "price|prijs|tarief|tariff|nord_pool|nordpool|epex|entsoe|tibber|electricity"
+                + "|stroom|energy|energie|prix|preis|spot");
     }
 
     /** How well a name fits. 0 is not at all. */
@@ -450,6 +494,12 @@ public final class Home {
         if (score > 0 && t.matches(".*(total|current|now|actual|_power$).*")) {
             score++;
         }
+        if (what.equals("battery") && score(text, "car") > 0
+                || (what.equals("use") || what.equals("solar")) && t.matches(".*(batter|accu).*")
+                || what.equals("price") && t.matches(".*(injecti|export|feed|return|terug|gas|lowest"
+                        + "|highest|next|last|average|gemiddeld|min_|block|cost|saving|charging).*")) {
+            return 0;
+        }
         return score > 0 && t.matches(".*(tomorrow|morgen|phase|fase|_l[123]|peak|max|limit|reactive"
                 + "|apparent|phone|tablet|remaining|hour).*") ? 0 : score;
     }
@@ -458,13 +508,17 @@ public final class Home {
         String best = "";
         int most = 0;
         for (Entity e : entities.values()) {
-            boolean fits = what.equals("car") ? e.type.equals("battery") && e.unit.equals("%")
+            boolean fits = what.equals("price") ? isPrice(e)
+                    : what.equals("car") || what.equals("battery") ? e.type.equals("battery") && e.unit.equals("%")
                     : what.equals("forecast") ? e.unit.equals("kWh")
                     : e.type.equals("power") || e.unit.equals("W") || e.unit.equals("kW");
             if (!e.domain.equals("sensor") || !fits) {
                 continue;
             }
             int score = score(e.id + " " + e.name, what);
+            if (score > 0 && what.equals("price") && (e.prices || isNordPool(e.id))) {
+                score += 10;
+            }
             if (score > most) {
                 most = score;
                 best = e.id;
@@ -473,7 +527,192 @@ public final class Home {
         return best;
     }
 
+    // ---- Prices ----
+
+    /** All the ways in which integrations keep the prices of a day in the details of a sensor. */
+    private static final String[] TODAY = {"raw_today", "prices_today", "today", "prices", "data"};
+    private static final String[] START = {"start", "start_time", "starts_at", "startsAt", "from",
+            "datetime", "time", "hour", "timestamp"};
+    private static final String[] PRICE = {"value", "price", "total", "price_per_kwh", "price_ct_per_kwh",
+            "all_in", "eur_per_kwh"};
+
+    /** Moment and price. Empty when there is only a price for now. */
+    private static JSONArray priceList(JSONObject attributes) {
+        JSONArray found = new JSONArray();
+        for (String key : TODAY) {
+            JSONArray list = attributes.optJSONArray(key);
+            for (int i = 0; list != null && list.length() < 1000 && i < list.length(); i++) {
+                JSONObject one = list.optJSONObject(i);
+                if (one == null) { // Only numbers, for equal parts of today.
+                    double value = list.optDouble(i);
+                    if (list.length() >= 23 && !Double.isNaN(value)) {
+                        add(found, midnight(0) + Math.round(i * (midnight(1) - midnight(0))
+                                / (double) list.length()), value);
+                    }
+                    continue;
+                }
+                double value = Double.NaN;
+                for (int k = 0; k < PRICE.length && Double.isNaN(value); k++) {
+                    value = one.optDouble(PRICE[k]);
+                }
+                long start = 0;
+                for (int k = 0; k < START.length && start == 0; k++) {
+                    start = time(one.optString(START[k]));
+                }
+                if (start != 0 && !Double.isNaN(value)) {
+                    add(found, start, value);
+                }
+            }
+            if (found.length() > 0) {
+                break;
+            }
+        }
+        return found;
+    }
+
+    private static void add(JSONArray list, long time, double value) {
+        list.put(new JSONArray().put(time).put((Object) value));
+    }
+
+    private static boolean varies(JSONArray list) {
+        for (int i = 1; i < list.length(); i++) {
+            if (list.optJSONArray(i).optDouble(1) != list.optJSONArray(0).optDouble(1)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static long midnight(int days) {
+        Calendar day = Calendar.getInstance();
+        day.set(Calendar.HOUR_OF_DAY, 0);
+        day.set(Calendar.MINUTE, 0);
+        day.set(Calendar.SECOND, 0);
+        day.set(Calendar.MILLISECOND, 0);
+        day.add(Calendar.DATE, days);
+        return day.getTimeInMillis();
+    }
+
+    /** A moment in any time zone: 2027-01-02T05:00:00+01:00. 0 when it is something else. */
+    private static long time(String iso) {
+        if (!iso.matches("\\d{4}-\\d\\d-\\d\\d[T ]\\d\\d:\\d\\d.*")) {
+            return 0;
+        }
+        String rest = iso.substring(16).replaceFirst("^:\\d\\d", "").replaceFirst("^\\.\\d+", "");
+        SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd HH:mm" + (rest.isEmpty() ? "" : "Z"),
+                Locale.ROOT);
+        try {
+            return f.parse(iso.substring(0, 10) + " " + iso.substring(11, 16)
+                    + (rest.equals("Z") ? "+0000" : rest.replace(":", ""))).getTime();
+        } catch (java.text.ParseException e) {
+            return 0;
+        }
+    }
+
+    /** For a sensor that only knows the price of now: asks Nord Pool, or else the history. */
+    private void loadPrices(final int mine) {
+        final String id = energy.get("price");
+        final String wanted = id + midnight(0);
+        if (id == null || pricesOf.equals(id)) {
+            return; // Nothing to show, or the sensor itself has them.
+        }
+        if (!isNordPool(id)) {
+            loadPriceHistory(mine, id);
+            return;
+        }
+        if (pricesOf.equals(wanted)) {
+            return; // They do not change during the day.
+        }
+        client.send(Account.json("type", "config/entity_registry/get", "entity_id", id),
+                new HaClient.Reply() {
+            @Override
+            void onResult(JSONObject entity) {
+                if (mine != round) {
+                    return;
+                }
+                if (!entity.optString("platform").equals("nordpool")) {
+                    loadPriceHistory(mine, id);
+                    return;
+                }
+                String day = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date());
+                client.send(Account.json("type", "call_service", "domain", "nordpool",
+                        "service", "get_prices_for_date", "return_response", true, "service_data",
+                        Account.json("config_entry", entity.optString("config_entry_id"), "date", day)),
+                        new HaClient.Reply() {
+                    @Override
+                    void onResult(JSONObject result) {
+                        if (mine == round) {
+                            nordPool(result.optJSONObject("response"), id, wanted);
+                        }
+                    }
+
+                    @Override
+                    void onError(String code, String message) {
+                        loadPriceHistory(mine, id);
+                    }
+                });
+            }
+
+            @Override
+            void onError(String code, String message) {
+                loadPriceHistory(mine, id);
+            }
+        });
+    }
+
+    private void nordPool(JSONObject areas, String id, String wanted) {
+        String area = "";
+        for (Iterator<String> i = keys(areas); i.hasNext(); ) {
+            String one = i.next();
+            if (area.isEmpty() || id.contains("_" + one.toLowerCase(Locale.ROOT) + "_")) {
+                area = one;
+            }
+        }
+        JSONArray list = areas == null ? null : areas.optJSONArray(area);
+        if (list == null || list.length() == 0) {
+            return;
+        }
+        prices = new JSONArray();
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject one = list.optJSONObject(i); // The price is for a MWh.
+            add(prices, time(one.optString("start")), one.optDouble("price") / 1000);
+        }
+        pricesOf = wanted;
+        changed.run();
+    }
+
+    private void loadPriceHistory(final int mine, final String id) {
+        client.send(Account.json("type", "history/history_during_period", "start_time", iso(midnight(0)),
+                "entity_ids", new JSONArray().put(id), "significant_changes_only", false,
+                "minimal_response", true, "no_attributes", true), new HaClient.Reply() {
+            @Override
+            void onResult(JSONObject result) {
+                JSONArray states = result.optJSONArray(id);
+                if (mine != round || states == null || pricesOf.equals(id)) {
+                    return;
+                }
+                JSONArray found = new JSONArray();
+                for (int i = 0; i < states.length(); i++) {
+                    JSONObject s = states.optJSONObject(i);
+                    double value = number(s.optString("s"));
+                    if (!Double.isNaN(value)) {
+                        add(found, Math.round(s.optDouble("lc", s.optDouble("lu", 0)) * 1000),
+                                perKwh(id, value));
+                    }
+                }
+                prices = found;
+                changed.run();
+            }
+        });
+    }
+
+    private double perKwh(String id, double price) {
+        String unit = units.get(id);
+        return unit != null && unit.toLowerCase(Locale.ROOT).endsWith("/mwh") ? price / 1000 : price;
+    }
+
     private void loadStatistics(final int mine) {
+        loadPrices(mine);
         List<String> ids = new ArrayList<String>();
         for (String what : new String[] {"use", "solar"}) {
             if (energy.containsKey(what)) {
@@ -556,6 +795,17 @@ public final class Home {
             }
             if (attributes != null && attributes.has("unit_of_measurement")) {
                 units.put(id, attributes.optString("unit_of_measurement"));
+            }
+            if (attributes != null && id.equals(energy.get("price"))) {
+                JSONArray list = priceList(attributes);
+                if (list.length() > 0) {
+                    prices = new JSONArray();
+                    for (int i = 0; i < list.length(); i++) {
+                        JSONArray one = list.optJSONArray(i);
+                        add(prices, one.optLong(0), perKwh(id, one.optDouble(1)));
+                    }
+                    pricesOf = id;
+                }
             }
         }
         Track t = tracks.get(id);
@@ -678,7 +928,8 @@ public final class Home {
             double value = number(values.get(e.getValue()));
             boolean watt = "W".equals(units.get(e.getValue()));
             if (!Double.isNaN(value)) {
-                Account.put(now, e.getKey(), watt ? value / 1000 : value);
+                Account.put(now, e.getKey(), watt ? value / 1000
+                        : e.getKey().equals("price") ? perKwh(e.getValue(), value) : value);
             }
         }
         JSONObject stats = new JSONObject();
@@ -704,8 +955,14 @@ public final class Home {
             }
         }
         return Account.json("ready", started, "rings", rings, "log", new JSONArray(log),
-                "energy", now, "stats", stats, "forecast", hours, "events", events,
+                "energy", now, "prices", prices, "price_unit", priceUnit(), "stats", stats, "forecast", hours, "events", events,
                 "no_energy", options.optBoolean("no_energy"));
+    }
+
+    /** What a kWh is paid in, like "€" or "c€". */
+    private String priceUnit() {
+        String unit = units.get(String.valueOf(energy.get("price")));
+        return unit == null ? "" : unit.replaceFirst("/.*", "").replace("EUR", "€").trim();
     }
 
     private static double number(String text) {
@@ -731,6 +988,8 @@ public final class Home {
                         sensors.put(Account.json("id", e.id, "n", e.name, "k", "power"));
                     } else if (e.domain.equals("sensor") && e.unit.equals("kWh")) {
                         sensors.put(Account.json("id", e.id, "n", e.name, "k", "energy"));
+                    } else if (isPrice(e)) {
+                        sensors.put(Account.json("id", e.id, "n", e.name, "k", "price"));
                     } else if (e.domain.equals("sensor") && e.type.equals("battery")) {
                         sensors.put(Account.json("id", e.id, "n", e.name, "k", "battery"));
                     }

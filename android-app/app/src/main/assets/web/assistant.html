@@ -103,6 +103,8 @@ const App = {
   },
   home(h) { setHome(h); },
   look(l) { look = l; },
+  // the battery of the tablet in her chest: 0 to 100, or -1
+  battery(n) { if (n !== battery) { battery = n; bodyDone = false; last = 0; } },
   camera(data) { if (data) { $('cam').querySelector('img').src = data; $('cam').className = 'on'; } }
 };
 const time = ends => { const s = Math.max(0, Math.round((ends - Date.now()) / 1000)), p = n => String(n).padStart(2, '0'); return (s >= 3600 ? (s / 3600 | 0) + ':' + p(s / 60 % 60 | 0) : s / 60 | 0) + ':' + p(s % 60); };
@@ -118,7 +120,7 @@ $('answer').onscroll = () => send('touched');
 let look = {rain: true, busy: 1, privacy: 0};
 const hour = (ms = Date.now()) => { const d = new Date(ms); return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600; };
 const KIND = {light: {ring: 0, on: 'on'}, media: {ring: 1, on: 'playing'}, heat: {ring: 1, on: 'heating', dim: 1}, motion: {ring: 2, on: 'motion'}, door: {ring: 2, on: 'open', dim: 1}, cover: {ring: 2, on: 'open', dim: 1}};
-let ENT = [], LOG = [], AG = [], home = {}, SUN = null, sunTotal = null, MADE = [], USE = [];
+let ENT = [], LOG = [], AG = [], home = {}, SUN = null, sunTotal = null, MADE = [], PRICES = [], UNIT = '', battery = -1;
 const clock = h => { h = (h % 24 + 24) % 24; const m = Math.floor(h * 60 + 1e-6); return String(m / 60 | 0).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
 let seen = 0, freshUntil = 0;
 const COLORS = ['#8f9bff', '#6ff0c8', '#ff9ec4', '#ffc266', '#7fd8ff', '#c9a2ff'];
@@ -136,7 +138,9 @@ const setHome = h => {
   SUN = keys.length ? keys.map((k, i) => { const len = i + 1 < keys.length ? Math.min(1, keys[i + 1] - k) : 1; return [k, by[k] / 1000 / (len || 1)]; }) : null;
   sunTotal = home.forecast != null ? home.forecast : SUN ? keys.reduce((s, k) => s + by[k], 0) / 1000 : null;
   MADE = h.stats.solar.filter(p => p[0] >= +midnight()).map(([t, v]) => [hour(t), Math.max(0, v)]);
-  const bars = [...Array(24)].map(() => []); h.stats.use.forEach(([t, v]) => { const i = 23 - Math.floor((Date.now() - t) / 36e5); if (i >= 0 && i < 24) bars[i].push(v); }); USE = bars.map(b => b.length ? b.reduce((a, v) => a + v, 0) / b.length : 0);
+  // prices of today: from, until and how much. A price counts until the next one starts.
+  const P = (h.prices || []).filter(([t]) => t < +midnight(1)).sort((a, b) => a[0] - b[0]), len = P.length > 1 ? Math.max(...P.slice(1).map((e, i) => e[0] - P[i][0])) : 36e5, at = t => (t - midnight()) / (midnight(1) - midnight()) * 24;
+  PRICES = P.map(([t, v], i) => [Math.max(0, at(t)), i + 1 < P.length ? at(P[i + 1][0]) : Math.min(24, at(Math.max(t + Math.min(len, 36e5), t <= Date.now() ? Date.now() + 1 : 0))), v]).filter(e => e[1] > 0); UNIT = h.price_unit || '';
   AG = h.events.map(e => { const all = e.start.length === 10, d = all ? new Date(e.start + 'T00:00:00') : new Date(e.start), end = e.end.length === 10 ? new Date(e.end + 'T00:00:00') : new Date(e.end), first = new Date(d); first.setHours(0, 0, 0, 0); return {day: Math.round((first - midnight()) / 864e5), h: all ? null : hour(d.getTime()), end: +end, title: e.title, c: COLORS[e.c % COLORS.length], at: +d}; }).sort((a, b) => a.at - b.at);
   hudOld = true; if (view) { plan(); const words = rainWords(); drops.forEach((d, i) => { if (i % 5 < 2) d.w = words[i * 7 % words.length]; }); }
 };
@@ -148,7 +152,7 @@ const agenda = () => AG.filter(e => e.end > Date.now());
 const ctx = i => $(i).getContext('2d'), rc = ctx('rain'), c = ctx('rings'), hc = ctx('hud');
 const SPEED = [{gl: 1, rings: 50, rain: 100}, {gl: 1, rings: 66, rain: 125}, {gl: .65, rings: 100, rain: 200}, {gl: .5, rings: 160, rain: 350}];
 let W = 0, H = 0, view, hud, drops = [], hudOld = true, built = '';
-const plan = () => { const e = home; hud.power = e.solar != null || e.use != null || e.ev != null || e.car != null || sunTotal != null; };
+const plan = () => { const e = home; hud.power = e.solar != null || e.use != null || e.ev != null || e.car != null || e.battery != null || e.price != null || sunTotal != null; };
 const layout = () => {
   // before the first time on the screen there is no window size yet, but it will fill the screen
   const w = innerWidth > 50 ? innerWidth : screen.width, h = innerHeight > 50 ? innerHeight : screen.height, key = [w, h, quality].join(); if (key === built) return; built = key;
@@ -213,22 +217,33 @@ const calendar = (x, y, w, fs, big) => {
 // what changed last: free in the room, each line reaching for the ring of its moment
 const history = (x, y, w, fs, big, now) => {
   const c = hc, {cx, cy, r} = view, lh = fs * 1.6, busy = S.phase !== 'HIDDEN', end = H - (busy && !big ? 1e4 : 130), n = Math.min(LOG.length, big ? 8 : 4, Math.floor((end - y) / lh)); if (n <= 0) return;
-  if (!big) { const g = c.createLinearGradient(0, 0, x + w * 1.5, 0); g.addColorStop(0, 'rgba(2,12,36,.86)'); g.addColorStop(.7, 'rgba(2,12,36,.7)'); g.addColorStop(1, 'rgba(2,12,36,0)'); c.fillStyle = g; c.fillRect(0, y - 6, x + w * 1.5, n * lh + 12); } // readable in front of her armour
+  const until = W > 480 ? Math.min(x + w * 1.5, cx - r * .13) : x + w * 1.5; // not over the battery in her chest
+  if (!big) { const g = c.createLinearGradient(0, 0, until, 0); g.addColorStop(0, 'rgba(2,12,36,.86)'); g.addColorStop(.7, 'rgba(2,12,36,.7)'); g.addColorStop(1, 'rgba(2,12,36,0)'); c.fillStyle = g; c.fillRect(0, y - 6, until, n * lh + 12); } // readable in front of her armour
   c.shadowColor = '#020a1c'; c.shadowBlur = 8;
-  for (let i = 0; i < n; i++) { const e = LOG[i], Y = y + lh * (i + .5), fresh = clampN(1 - (now - e.at) / 4000, 0, 1), al = 1 - i / (n + 1) * .6, out = big ? Math.sqrt(Math.max(0, (r * 1.34) ** 2 - (Y - cy) ** 2)) : 0, edge = big ? Math.sqrt(Math.max(0, (r * 1.14) ** 2 - (Y - cy) ** 2)) : 0, right = big ? Math.min(cx - Math.max(edge, r * .86), x + w * 1.3) : x + w * 1.25; c.globalAlpha = al; const X = x + 4, tw = write(e.h, X, Y, BLUE, 'left', fs, 600) + fs * .7; hc.font = `700 ${fs}px ${FONT}`; const sw = hc.measureText(e.s).width, nw = write(e.n, X + tw, Y, WHITE, 'left', fs, 500, right - X - tw - sw - fs * .6), from = X + tw + nw + fs * .6; write(e.s, from, Y, fresh > 0 ? WHITE : '#7fe0ff', 'left', fs, 700);
+  for (let i = 0; i < n; i++) { const e = LOG[i], Y = y + lh * (i + .5), fresh = clampN(1 - (now - e.at) / 4000, 0, 1), al = 1 - i / (n + 1) * .6, out = big ? Math.sqrt(Math.max(0, (r * 1.34) ** 2 - (Y - cy) ** 2)) : 0, edge = big ? Math.sqrt(Math.max(0, (r * 1.14) ** 2 - (Y - cy) ** 2)) : 0, right = big ? Math.min(cx - Math.max(edge, r * .86), x + w * 1.3) : Math.min(x + w * 1.25, until - 8); c.globalAlpha = al; const X = x + 4, tw = write(e.h, X, Y, BLUE, 'left', fs, 600) + fs * .7; hc.font = `700 ${fs}px ${FONT}`; const sw = hc.measureText(e.s).width, nw = write(e.n, X + tw, Y, WHITE, 'left', fs, 500, right - X - tw - sw - fs * .6), from = X + tw + nw + fs * .6; write(e.s, from, Y, fresh > 0 ? WHITE : '#7fe0ff', 'left', fs, 700);
     if (big) { const x1 = from + sw + 10, x2 = cx - out + 2; if (x2 - x1 > 16) { const g = c.createLinearGradient(x1, 0, x2, 0); g.addColorStop(0, 'rgba(120,210,255,0)'); g.addColorStop(1, `rgba(160,228,255,${.35 + .6 * fresh})`); c.strokeStyle = g; c.lineWidth = 1.2 + 1.6 * fresh; c.shadowBlur = 0; c.beginPath(); c.moveTo(x1, Y); c.lineTo(x2, Y); c.stroke(); c.fillStyle = '#c9efff'; c.beginPath(); c.arc(x2, Y, 2.4 + 2 * fresh, 0, 7); c.fill(); c.shadowBlur = 8; } } }
   c.globalAlpha = 1; c.shadowBlur = 0;
 };
+// numbers in rows, and two graphs of today under each other: the sun and the price
 const power = (x, y, w, H0, fs, big) => {
-  const c = hc, p = big ? 18 : 12, E = home, h0 = hour(), vs = fs * (big ? 1.35 : 1.1), lh = fs * (big ? 1.75 : 1.6), sunAt = h => { if (!SUN) return 0; for (let i = 0; i < SUN.length; i++) if (h < SUN[i][0]) return i ? SUN[i - 1][1] + (SUN[i][1] - SUN[i - 1][1]) * (h - SUN[i - 1][0]) / (SUN[i][0] - SUN[i - 1][0]) : h > SUN[0][0] - 1 ? SUN[0][1] * (h - SUN[0][0] + 1) : 0; const l = SUN[SUN.length - 1]; return h < l[0] + 1 ? l[1] * (l[0] + 1 - h) : 0; };
-  const kw = v => v.toFixed(Math.abs(v) < 10 ? 2 : 1) + ' kW', hasSun = E.solar != null || sunTotal != null, hasUse = E.use != null, hasCar = E.ev != null || E.car != null, charging = E.ev > .05, level = clampN(E.car || 0, 0, 100);
-  const rows = (E.solar != null ? 1 : 0) + (sunTotal != null ? 1 : 0) + (hasUse ? 1 : 0) + (hasCar ? 1 : 0), barH = hasCar && E.car != null ? fs * .9 : 0, fixed = p * 1.3 + rows * lh + barH, left = Math.max(0, H0 - fixed), gs = hasSun ? (hasUse && big ? left * .58 : left) : 0, gu = hasUse && big ? Math.min(left - gs, fs * 6) : 0, sunH = hasSun && gs > fs * 2.6 ? Math.min(gs, fs * 8.5) : 0, useH = gu > fs * 2.4 ? gu : 0;
-  frameBox(x, y, w, fixed + sunH + useH); let q = y + p * .75;
-  const row = (s, v, col) => { const Y = q + lh * .5; c.fillStyle = col; c.beginPath(); c.arc(x + p + 5, Y, 5, 0, 7); c.fill(); const tw = write(v, x + w - p, Y, WHITE, 'right', vs, 700); write(s, x + p + 18, Y, PALE, 'left', fs, 500, w - 2 * p - 26 - tw); q += lh; };
-  if (E.solar != null) row('Solar', kw(E.solar), '#ffbe55'); if (sunTotal != null) row(w > 290 ? 'Forecast today' : 'Forecast', sunTotal.toFixed(1) + ' kWh', '#ffe0a8');
-  if (sunH) { const X0 = x + p, w0 = w - 2 * p, hg = sunH - fs * 1.9, Y0 = q + fs * .3 + hg, top = Math.max(.5, E.solar || 0, ...MADE.map(m => m[1]), ...(SUN || []).map(m => m[1])) * 1.08, X = h => X0 + h / 24 * w0, Y = v => Y0 - v / top * hg; c.lineWidth = 1; c.strokeStyle = 'rgba(150,220,255,.4)'; c.beginPath(); c.moveTo(X0, Y0); c.lineTo(X0 + w0, Y0); c.stroke(); if (SUN) { c.setLineDash([5, 4]); c.lineWidth = 2; c.strokeStyle = '#ffd890'; c.beginPath(); for (let h = 0; h <= 24; h += .25) h ? c.lineTo(X(h), Y(sunAt(h))) : c.moveTo(X(h), Y(sunAt(h))); c.stroke(); c.setLineDash([]); } if (E.solar != null) { const v = Math.max(0, E.solar); c.beginPath(); c.moveTo(X(MADE.length ? MADE[0][0] : h0), Y0); MADE.forEach(m => c.lineTo(X(m[0]), Y(m[1]))); c.lineTo(X(h0), Y(v)); c.strokeStyle = '#ffbe55'; c.lineWidth = 2.6; c.stroke(); c.lineTo(X(h0), Y0); c.closePath(); c.fillStyle = 'rgba(255,184,80,.34)'; c.fill(); c.fillStyle = WHITE; c.beginPath(); c.arc(X(h0), Y(v), 4, 0, 7); c.fill(); } for (const h of [6, 12, 18]) write(String(h).padStart(2, '0'), X(h), Y0 + fs * .75, BLUE, 'center', Math.max(13, fs * .8), 600); q += sunH; }
-  if (hasUse) { row('Home usage', kw(E.use), '#5fc8ff'); if (useH) { const most = Math.max(.5, E.use || 0, ...USE), w0 = w - 2 * p; for (let i = 0; i < 24; i++) { const v = i === 23 ? E.use : USE[i], b = clampN(v / most, .04, 1) * (useH - fs * .7); c.fillStyle = i === 23 ? WHITE : '#3fa9f0'; c.fillRect(x + p + i * w0 / 24, q + useH - fs * .5 - b, w0 / 24 * .66, b); } q += useH; } }
-  if (hasCar) { row(E.ev != null ? 'EV charger' : 'Car', E.ev != null ? (charging ? E.ev.toFixed(1) + ' kW' : 'Ready') + (E.car != null && w > 290 ? `  ${Math.round(level)}%` : '') : Math.round(level) + '%', '#5ff0c0'); if (barH) { c.fillStyle = 'rgba(95,240,192,.22)'; c.fillRect(x + p, q + 2, w - 2 * p, 7); c.fillStyle = '#5ff0c0'; c.fillRect(x + p, q + 2, (w - 2 * p) * level / 100, 7); } }
+  const c = hc, p = big ? 18 : 12, E = home, h0 = hour(), sunAt = h => { if (!SUN) return 0; for (let i = 0; i < SUN.length; i++) if (h < SUN[i][0]) return i ? SUN[i - 1][1] + (SUN[i][1] - SUN[i - 1][1]) * (h - SUN[i - 1][0]) / (SUN[i][0] - SUN[i - 1][0]) : h > SUN[0][0] - 1 ? SUN[0][1] * (h - SUN[0][0] + 1) : 0; const l = SUN[SUN.length - 1]; return h < l[0] + 1 ? l[1] * (l[0] + 1 - h) : 0; };
+  const kw = v => v.toFixed(Math.abs(v) < 10 ? 2 : 1) + ' kW', pct = v => Math.round(clampN(v, 0, 100)) + '%', ev = v => v > .05 ? v.toFixed(1) + ' kW' : 'Ready', two = !big && w > 290, tiny = !big && !two;
+  const cost = v => (v < 0 ? '-' : '') + (/^[€$£]$/.test(UNIT) ? UNIT + Math.abs(v).toFixed(3) : Math.abs(v).toFixed(Math.abs(v) < 2 ? 3 : 1) + ' ' + UNIT);
+  const sunny = E.solar != null || sunTotal != null, rows = [];
+  if (E.solar != null) rows.push(['Solar', kw(E.solar), '#ffbe55']); if (sunTotal != null && !tiny) rows.push([w > 330 && big ? 'Forecast today' : 'Forecast', sunTotal.toFixed(1) + ' kWh', '#ffe0a8']);
+  const before = rows.length;
+  if (E.use != null) rows.push([two ? 'Usage' : 'Home usage', kw(E.use), '#5fc8ff']); if (E.battery != null) rows.push([w > 250 ? 'Home battery' : 'Battery', pct(E.battery), '#5ff08c']);
+  if (E.ev != null && !(tiny && E.car != null)) rows.push(['EV charger', ev(E.ev), '#5ff0c0']); if (E.car != null) rows.push([tiny ? 'Car' : 'Car charge', (tiny && E.ev > .05 ? ev(E.ev) + '  ' : '') + pct(E.car), '#5ff0c0']);
+  const lh = fs * (big ? 1.62 : 1.5), vs = fs * (big ? 1.25 : 1.05), priced = E.price != null, lines = (two ? Math.ceil(rows.length / 2) : rows.length) + (priced ? 1 : 0), fixed = p * 1.4 + lines * lh, left = H0 - fixed, least = fs * (big ? 3.4 : 2.9);
+  const graphP = priced && PRICES.length > 1 && left > least, graphS = sunny && left - (graphP ? least : 0) > least, each = Math.min(left / ((graphP ? 1 : 0) + (graphS ? 1 : 0) || 1), fs * 7.5), hp = graphP ? each : 0, hs = graphS ? each : 0;
+  frameBox(x, y, w, fixed + hp + hs); let q = y + p * .7; const X0 = x + p, w0 = w - 2 * p, X = h => X0 + h / 24 * w0;
+  const row = ([s, v, col], X = X0, W = w0) => { const Y = q + lh * .5; c.fillStyle = col; c.beginPath(); c.arc(X + 5, Y, 5, 0, 7); c.fill(); const tw = write(v, X + W, Y, WHITE, 'right', vs, 700); write(s, X + 16, Y, PALE, 'left', two ? fs * .94 : fs, 500, W - 22 - tw); };
+  const axis = Y0 => { c.lineWidth = 1; c.strokeStyle = 'rgba(150,220,255,.4)'; c.beginPath(); c.moveTo(X0, Y0); c.lineTo(X0 + w0, Y0); c.stroke(); for (const h of [6, 12, 18]) write(String(h).padStart(2, '0'), X(h), Y0 + fs * .72, BLUE, 'center', Math.max(13, fs * .78), 600); };
+  const sun = () => { if (!hs) return; const hg = hs - fs * 1.75, Y0 = q + fs * .25 + hg, top = Math.max(.5, E.solar || 0, ...MADE.map(m => m[1]), ...(SUN || []).map(m => m[1])) * 1.08, Y = v => Y0 - v / top * hg; axis(Y0); if (SUN) { c.setLineDash([5, 4]); c.lineWidth = 2; c.strokeStyle = '#ffd890'; c.beginPath(); for (let h = 0; h <= 24; h += .25) h ? c.lineTo(X(h), Y(sunAt(h))) : c.moveTo(X(h), Y(sunAt(h))); c.stroke(); c.setLineDash([]); } if (E.solar != null) { const v = Math.max(0, E.solar); c.beginPath(); c.moveTo(X(MADE.length ? MADE[0][0] : h0), Y0); MADE.forEach(m => c.lineTo(X(m[0]), Y(m[1]))); c.lineTo(X(h0), Y(v)); c.strokeStyle = '#ffbe55'; c.lineWidth = 2.6; c.stroke(); c.lineTo(X(h0), Y0); c.closePath(); c.fillStyle = 'rgba(255,184,80,.34)'; c.fill(); c.fillStyle = WHITE; c.beginPath(); c.arc(X(h0), Y(v), 4, 0, 7); c.fill(); } q += hs; };
+  rows.forEach((r, i) => { if (two) { row(r, X0 + i % 2 * (w0 / 2 + 8), w0 / 2 - 8); if (i % 2 || i === rows.length - 1) q += lh; } else { row(r); q += lh; if (i === before - 1) sun(); } }); if (two) sun();
+  if (!priced) return; row(['Energy price', cost(E.price) + (w > 290 ? '/kWh' : ''), '#c9a2ff']); q += lh;
+  // green is cheap and orange is expensive, compared with the rest of today; white is now
+  if (hp) { const hg = hp - fs * 1.75, V = PRICES.map(r => r[2]), lo = Math.min(...V), hi = Math.max(...V), top = Math.max(hi, 0) * 1.05 || .01, low = Math.min(lo, 0), Y = v => q + fs * .25 + (top - v) / (top - low) * hg, same = hi - lo < .0005; for (const [a, b, v] of PRICES) { const k = same ? .5 : (v - lo) / (hi - lo), now = h0 >= a && h0 < b, xa = X(a), xb = X(b), y1 = Y(Math.max(v, 0)), y2 = Y(Math.min(v, 0)); c.globalAlpha = b <= h0 ? .5 : 1; c.fillStyle = now ? WHITE : `hsl(${150 - 125 * k},82%,${60 - 4 * k}%)`; c.fillRect(xa, y1, Math.max(1, xb - xa - (xb - xa > 5 ? 2 : .6)), Math.max(2, y2 - y1)); } c.globalAlpha = 1; axis(Y(low)); }
 };
 
 // ---------- Every frame ----------
@@ -256,7 +271,7 @@ const frame = ms => {
   const gz = M.gaze || [0, 0]; gaze[0] += (gz[0] + glance[0] * .22 + dart[0] - gaze[0]) * (1 - Math.exp(-dt * 16)); gaze[1] += (gz[1] - glance[1] * .12 + dart[1] - gaze[1]) * (1 - Math.exp(-dt * 16));
   for (let i = 0; i < 3; i++) tint[i] += (M.tint[i] - tint[i]) * (1 - Math.exp(-dt * 4)); energy += (e - energy) * (1 - Math.exp(-dt * 12)); glow = .85 + .12 * Math.sin(t * 1.8) + energy * .7; pupil += ((mood === 'Happy' || mood === 'Listening' ? .18 : mood === 'Surprised' ? .11 : .15) - pupil) * .08;
   // Her body borrows the canvas of her head for a moment. So only once, and always before the head.
-  if (av && !bodyDone) { bodyDone = true; av.body($('body'), view.body, [.06, .55, 1]); }
+  if (av && !bodyDone) { bodyDone = true; av.body($('body'), view.body, [.06, .55, 1], battery / 100); }
   if (av) av.draw({...face, blinkL: Math.max(face.blinkL, bl), blinkR: Math.max(face.blinkR, bl)}, head, gaze, view.gl, t, glow, tint, pupil);
   const P = SPEED[quality]; // at most one of these for each picture, and the one that waits longest
   if (hudOld || ms - hudT > (ms < freshUntil ? 200 : 5000)) { hudT = ms; hudOld = false; texts(ms); } else { const a = (ms - ringT) / P.rings, b = (ms - rainT) / P.rain; if (a > 1 && a >= b) { ringT = ms; rings(t, tint, energy); } else if (b > 1) { rainT = ms; stepRain(); } }
@@ -274,11 +289,12 @@ const example = () => {
   const log = [[.1, 'Kitchen light', 'on'], [.35, 'Living room blinds', 'closed'], [.9, 'Hallway', 'detected'], [1.9, 'Speaker', 'playing'], [2.4, 'Front door', 'locked'], [3.1, 'Kitchen light', 'off'], [3.6, 'Bedroom light', 'off'], [5.6, 'Kitchen light', 'on'], [6, 'Speaker', 'paused']].map(([h, n, s]) => ({t: ago(h), n, s}));
   const iso = (d, h) => { const x = midnight(d); x.setMinutes(h * 60); return x.toISOString(); }, day = d => { const x = midnight(d); return [x.getFullYear(), String(x.getMonth() + 1).padStart(2, '0'), String(x.getDate()).padStart(2, '0')].join('-'); };
   const sun = h => h > 8.6 && h < 17 ? 3.4 * Math.pow(sin((h - 8.6) / 8.4 * 3.14), 1.25) : 0;
-  return {ready: true, rings, log, energy: {solar: sun(hour()) * .92, use: .84, ev: 3.7, car: 61}, stats: {solar: [...Array(200)].map((_, i) => +midnight() + i * 432e3).filter(t => t < now).map(t => [t, sun(hour(t)) * (.86 + .1 * sin(t / 2e6))]), use: [...Array(96)].map((_, i) => [ago(24 - i / 4), .5 + .4 * Math.max(0, sin(i * .13)) + .2 * sin(i)])}, forecast: [...Array(10)].map((_, i) => [iso(0, 8 + i), sun(8.5 + i) * 1000]), events: [{title: 'Team call', start: iso(0, Math.min(22, hour() + 1)), end: iso(0, 23), c: 0}, {title: 'Dinner with friends', start: iso(1, 19), end: iso(1, 22), c: 1}, {title: 'Waste collection', start: day(1), end: day(2), c: 2}, {title: 'Yoga class', start: iso(3, 18.5), end: iso(3, 19.5), c: 0}]};
+  const price = h => Math.round((.24 + .07 * Math.exp(-((h - 8) ** 2) / 5) + .12 * Math.exp(-((h - 18.5) ** 2) / 6) - .11 * Math.exp(-((h - 13) ** 2) / 8)) * 1e3) / 1e3;
+  return {ready: true, rings, log, energy: {solar: sun(hour()) * .92, use: .84, ev: 3.7, car: 61, battery: 78, price: price(Math.floor(hour()))}, prices: [...Array(24)].map((_, i) => [+midnight() + i * 36e5, price(i)]), price_unit: '€', stats: {solar: [...Array(200)].map((_, i) => +midnight() + i * 432e3).filter(t => t < now).map(t => [t, sun(hour(t)) * (.86 + .1 * sin(t / 2e6))]), use: []}, forecast: [...Array(10)].map((_, i) => [iso(0, 8 + i), sun(8.5 + i) * 1000]), events: [{title: 'Team call', start: iso(0, Math.min(22, hour() + 1)), end: iso(0, 23), c: 0}, {title: 'Dinner with friends', start: iso(1, 19), end: iso(1, 22), c: 1}, {title: 'Waste collection', start: day(1), end: day(2), c: 2}, {title: 'Yoga class', start: iso(3, 18.5), end: iso(3, 19.5), c: 0}]};
 };
 layout(); requestAnimationFrame(frame);
 const warm = setInterval(() => { if (av && view && av.ready()) { clearInterval(warm); av.draw({...face}, head, gaze, view.gl, 0, 1, tint, pupil); texts(0); } }, 200); // so that she is there at once
-if (real) Tablet.ready(problem); else App.home(example());
+if (real) Tablet.ready(problem); else { App.home(example()); App.battery(85); }
 </script>
 </body>
 </html>
