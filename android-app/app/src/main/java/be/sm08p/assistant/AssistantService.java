@@ -24,6 +24,7 @@ import java.util.List;
 
 import be.sm08p.assistant.core.Account;
 import be.sm08p.assistant.core.Assistant;
+import be.sm08p.assistant.core.Home;
 import be.sm08p.assistant.core.Assistant.Phase;
 import be.sm08p.assistant.core.Loop;
 
@@ -133,6 +134,12 @@ public class AssistantService extends Service {
         Account account = new Account(prefs);
         assistant = new Assistant(account, new MainLoop(), new Device(), info);
         overlay = new Overlay(this, assistant, microphone, sound, prefs);
+        assistant.home.store = new Home.Store() {
+            @Override
+            public void energy(JSONObject chosen) {
+                prefs.setEnergy(chosen);
+            }
+        };
         if (account.loggedIn()) {
             assistant.start();
         }

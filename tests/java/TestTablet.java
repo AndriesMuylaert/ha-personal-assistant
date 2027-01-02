@@ -134,6 +134,11 @@ public class TestTablet {
         info.active = Arrays.asList("hey_jarvis", "hey_home");
         info.volume = 80;
         assistant = new Assistant(account, loop, device, info);
+        assistant.home.store = new Home.Store() {
+            public void energy(JSONObject chosen) {
+                print("stored", chosen);
+            }
+        };
 
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
         String line;
@@ -170,6 +175,12 @@ public class TestTablet {
                                             print("choices", lists);
                                         }
                                     });
+                                }
+                            });
+                        } else if (w[0].equals("find")) {
+                            assistant.home.findAgain(new Home.Choices() {
+                                public void ready(JSONObject lists) {
+                                    print("choices", lists);
                                 }
                             });
                         } else if (w[0].equals("count")) {

@@ -126,7 +126,34 @@ final class Prefs implements Account.Store {
         }
     }
 
+    /** The page can be older than the sensors that were found in the meantime. */
     void setUi(JSONObject ui) {
+        JSONObject old = ui();
+        if (old.optBoolean("found") && !ui.optBoolean("found")) {
+            keepEnergy(ui, old.optJSONObject("energy"));
+        }
+        prefs.edit().putString("ui", ui.toString()).apply();
+    }
+
+    private static void keepEnergy(JSONObject ui, JSONObject energy) {
+        try {
+            ui.put("energy", energy).put("found", true);
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** The sensors that the energy view shows. Nothing else decides about that. */
+    void setEnergy(JSONObject energy) {
+        JSONObject ui = ui();
+        keepEnergy(ui, energy);
+        prefs.edit().putString("ui", ui.toString()).apply();
+    }
+
+    void forgetEnergy() {
+        JSONObject ui = ui();
+        ui.remove("energy");
+        ui.remove("found");
         prefs.edit().putString("ui", ui.toString()).apply();
     }
 

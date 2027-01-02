@@ -40,6 +40,8 @@ public final class HaClient {
     private final ExecutorService writer = Executors.newSingleThreadExecutor();
     private final Map<Integer, Reply> replies = new HashMap<Integer, Reply>();
     private volatile WebSocket socket;
+    /** Only used by the thread that reads. */
+    private boolean opened;
     private volatile boolean stopped;
     private volatile long heard;
     private int nextId = 1;
@@ -84,10 +86,8 @@ public final class HaClient {
             } catch (JSONException e) {
                 problem = new IOException("Unexpected answer", e);
             }
-            WebSocket s = socket;
-            if (s != null) {
-                socket = null;
-                s.close();
+            if (opened) {
+                opened = false;
                 wait = 1000;
             }
             if (stopped) {
@@ -113,6 +113,7 @@ public final class HaClient {
     }
 
     private void lost(IOException reason) {
+        socket = null;
         Map<Integer, Reply> open = new HashMap<Integer, Reply>(replies);
         replies.clear();
         for (Reply r : open.values()) {
@@ -123,7 +124,7 @@ public final class HaClient {
 
     private void connectAndRead() throws IOException, JSONException {
         String token = account.accessToken();
-        WebSocket s = new WebSocket(URI.create(account.url() + "/api/websocket"));
+        final WebSocket s = new WebSocket(URI.create(account.url() + "/api/websocket"));
         try {
             JSONObject hello = new JSONObject(s.read());
             s.sendText(Account.json("type", "auth", "access_token", token).toString());
@@ -132,10 +133,11 @@ public final class HaClient {
             }
             final String version = hello.optString("ha_version");
             heard = System.nanoTime();
-            socket = s;
+            opened = true;
             loop.post(new Runnable() {
                 @Override
                 public void run() {
+                    socket = s; // Together with the numbering, or an early command gets a wrong number.
                     nextId = 1;
                     listener.onConnected(version);
                 }

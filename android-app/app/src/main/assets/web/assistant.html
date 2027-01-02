@@ -102,7 +102,7 @@ const App = {
     $('timers').replaceChildren(...s.timers.map(t => { const d = el('div', 'timer' + (t.ringing ? ' ring' : ''), t.name || 'Timer', el('b', '', t.ringing ? 'Time is up' : time(t.ends))); d.dataset.ends = t.ringing ? '' : t.ends; if (t.ringing) { const b = el('button', '', 'Stop'); b.onclick = () => send('stop'); d.append(b); } return d; }));
   },
   home(h) { setHome(h); },
-  look(l) { look = l; },
+  look(l) { look = l; hudOld = true; },
   // the battery of the tablet in her chest: 0 to 100, or -1
   battery(n) { if (n !== battery) { battery = n; bodyDone = false; last = 0; } },
   camera(data) { if (data) { $('cam').querySelector('img').src = data; $('cam').className = 'on'; } }
@@ -117,10 +117,10 @@ $('conf').onclick = () => send('settings'); $('keep').onclick = () => { send('ke
 $('answer').onscroll = () => send('touched');
 
 // ---------- The home ----------
-let look = {rain: true, busy: 1, privacy: 0};
+let look = {rain: true, busy: 1, privacy: 0, log: 1, high: 3};
 const hour = (ms = Date.now()) => { const d = new Date(ms); return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600; };
 const KIND = {light: {ring: 0, on: 'on'}, media: {ring: 1, on: 'playing'}, heat: {ring: 1, on: 'heating', dim: 1}, motion: {ring: 2, on: 'motion'}, door: {ring: 2, on: 'open', dim: 1}, cover: {ring: 2, on: 'open', dim: 1}};
-let ENT = [], LOG = [], AG = [], home = {}, SUN = null, sunTotal = null, MADE = [], PRICES = [], UNIT = '', battery = -1;
+let ENT = [], ALL = [], AG = [], home = {}, SUN = null, sunTotal = null, MADE = [], PRICES = [], UNIT = '', battery = -1;
 const clock = h => { h = (h % 24 + 24) % 24; const m = Math.floor(h * 60 + 1e-6); return String(m / 60 | 0).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
 let seen = 0, freshUntil = 0;
 const COLORS = ['#8f9bff', '#6ff0c8', '#ff9ec4', '#ffc266', '#7fd8ff', '#c9a2ff'];
@@ -129,7 +129,7 @@ const setHome = h => {
   const now = performance.now();
   ENT = h.rings.map(r => ({...KIND[r.k], n: r.n, segs: r.p}));
   const newest = h.log.length ? h.log[0].t : 0;
-  LOG = h.log.map(e => ({h: clock(hour(e.t)), n: e.n, s: e.s, at: seen && e.t > seen ? now : (LOG.find(o => o.t === e.t && o.n === e.n) || {at: -1e5}).at, t: e.t}));
+  ALL = h.log.map(e => ({h: clock(hour(e.t)), n: e.n, s: e.s, at: seen && e.t > seen ? now : (ALL.find(o => o.t === e.t && o.n === e.n) || {at: -1e5}).at, t: e.t}));
   if (seen && newest > seen) freshUntil = now + 4200; seen = Math.max(seen, newest) || 1;
   home = h.energy;
   // forecast: energy for each period becomes power at that moment
@@ -169,7 +169,7 @@ const layout = () => {
   paintRoom(); bodyDone = false; last = 0; // a new size makes the canvas empty: draw at once
 };
 let bodyDone = false;
-const rainWords = () => LOG.length ? LOG.slice(0, 12).map(e => `${e.n.toLowerCase().replace(/ /g, '_')}=${e.s} `) : ['home '];
+const rainWords = () => ALL.length ? ALL.slice(0, 12).map(e => `${e.n.toLowerCase().replace(/ /g, '_')}=${e.s} `) : ['home '];
 const GLYPH = 'アイウエオカキクケコサシスセソタチツテトナニヌネノ0123456789';
 const stepRain = () => { if (!look.rain) { rc.clearRect(0, 0, W, H); return; } rc.globalCompositeOperation = 'destination-out'; rc.fillStyle = 'rgba(0,0,0,.09)'; rc.fillRect(0, 0, W, H); rc.globalCompositeOperation = 'source-over'; for (const d of drops) { const b = Math.floor(d.y / d.s); d.y += d.v * [.5, 1, 1.7][look.busy]; const a = Math.floor(d.y / d.s); if (a !== b && d.y > d.top + d.s) { rc.fillStyle = d.w ? '#8fdcff' : Math.random() < .1 ? '#c8f0ff' : '#2382c8'; rc.fillText(d.w ? d.w[a % d.w.length] : GLYPH[Math.random() * GLYPH.length | 0], d.x, a * d.s); } if (d.y > H + 40) d.y = d.top - Math.random() * H * .5; } };
 // a dark room out of focus, soft lights, traces of a circuit board
@@ -216,6 +216,7 @@ const calendar = (x, y, w, fs, big) => {
 };
 // what changed last: free in the room, each line reaching for the ring of its moment
 const history = (x, y, w, fs, big, now) => {
+  const since = Date.now() - look.log * 6e4, LOG = ALL.filter(e => e.t > since); // only what just happened
   const c = hc, {cx, cy, r} = view, lh = fs * 1.6, busy = S.phase !== 'HIDDEN', end = H - (busy && !big ? 1e4 : 130), n = Math.min(LOG.length, big ? 8 : 4, Math.floor((end - y) / lh)); if (n <= 0) return;
   const until = W > 480 ? Math.min(x + w * 1.5, cx - r * .13) : x + w * 1.5; // not over the battery in her chest
   if (!big) { const g = c.createLinearGradient(0, 0, until, 0); g.addColorStop(0, 'rgba(2,12,36,.86)'); g.addColorStop(.7, 'rgba(2,12,36,.7)'); g.addColorStop(1, 'rgba(2,12,36,0)'); c.fillStyle = g; c.fillRect(0, y - 6, until, n * lh + 12); } // readable in front of her armour
@@ -229,21 +230,29 @@ const power = (x, y, w, H0, fs, big) => {
   const c = hc, p = big ? 18 : 12, E = home, h0 = hour(), sunAt = h => { if (!SUN) return 0; for (let i = 0; i < SUN.length; i++) if (h < SUN[i][0]) return i ? SUN[i - 1][1] + (SUN[i][1] - SUN[i - 1][1]) * (h - SUN[i - 1][0]) / (SUN[i][0] - SUN[i - 1][0]) : h > SUN[0][0] - 1 ? SUN[0][1] * (h - SUN[0][0] + 1) : 0; const l = SUN[SUN.length - 1]; return h < l[0] + 1 ? l[1] * (l[0] + 1 - h) : 0; };
   const kw = v => v.toFixed(Math.abs(v) < 10 ? 2 : 1) + ' kW', pct = v => Math.round(clampN(v, 0, 100)) + '%', ev = v => v > .05 ? v.toFixed(1) + ' kW' : 'Ready', two = !big && w > 290, tiny = !big && !two;
   const cost = v => (v < 0 ? '-' : '') + (/^[€$£]$/.test(UNIT) ? UNIT + Math.abs(v).toFixed(3) : Math.abs(v).toFixed(Math.abs(v) < 2 ? 3 : 1) + ' ' + UNIT);
-  const sunny = E.solar != null || sunTotal != null, rows = [];
-  if (E.solar != null) rows.push(['Solar', kw(E.solar), '#ffbe55']); if (sunTotal != null && !tiny) rows.push([w > 330 && big ? 'Forecast today' : 'Forecast', sunTotal.toFixed(1) + ' kWh', '#ffe0a8']);
-  const before = rows.length;
-  if (E.use != null) rows.push([two ? 'Usage' : 'Home usage', kw(E.use), '#5fc8ff']); if (E.battery != null) rows.push([w > 250 ? 'Home battery' : 'Battery', pct(E.battery), '#5ff08c']);
-  if (E.ev != null && !(tiny && E.car != null)) rows.push(['EV charger', ev(E.ev), '#5ff0c0']); if (E.car != null) rows.push([tiny ? 'Car' : 'Car charge', (tiny && E.ev > .05 ? ev(E.ev) + '  ' : '') + pct(E.car), '#5ff0c0']);
-  const lh = fs * (big ? 1.62 : 1.5), vs = fs * (big ? 1.25 : 1.05), priced = E.price != null, lines = (two ? Math.ceil(rows.length / 2) : rows.length) + (priced ? 1 : 0), fixed = p * 1.4 + lines * lh, left = H0 - fixed, least = fs * (big ? 3.4 : 2.9);
+  const sunny = E.solar != null || sunTotal != null, rows = [], GREEN = '#4be37f', cloud = sunTotal != null && !tiny ? [w > 330 && big ? 'Forecast today' : 'Forecast', sunTotal.toFixed(1) + ' kWh', '#ffe0a8'] : null;
+  if (E.use != null) { const high = E.use > look.high; rows.push([two ? 'Usage' : 'Home usage', kw(E.use), high ? '#ff5252' : '#5fc8ff', null, high ? '#ff6b6b' : WHITE]); }
+  if (E.solar != null) rows.push(['Solar', kw(E.solar), '#ffbe55']); if (cloud && !two) rows.push(cloud); const before = rows.length;
+  if (E.battery != null) rows.push([w > 250 && !two ? 'Home battery' : 'Battery', pct(E.battery), GREEN, E.battery]); if (E.car != null) rows.push([tiny || two ? 'Car' : 'Car charge', pct(E.car), GREEN, E.car]); if (cloud && two) rows.push(cloud);
+  const charger = E.ev != null, lh = fs * (big ? 1.62 : tiny ? 1.4 : 1.5), vs = fs * (big ? 1.25 : 1.05), priced = E.price != null, lines = (two ? Math.ceil(rows.length / 2) : rows.length) + (priced ? 1 : 0) + (charger ? 1 : 0), fixed = p * 1.4 + lines * lh, left = H0 - fixed, least = fs * (big ? 3.4 : 2.9);
   const graphP = priced && PRICES.length > 1 && left > least, graphS = sunny && left - (graphP ? least : 0) > least, each = Math.min(left / ((graphP ? 1 : 0) + (graphS ? 1 : 0) || 1), fs * 7.5), hp = graphP ? each : 0, hs = graphS ? each : 0;
   frameBox(x, y, w, fixed + hp + hs); let q = y + p * .7; const X0 = x + p, w0 = w - 2 * p, X = h => X0 + h / 24 * w0;
-  const row = ([s, v, col], X = X0, W = w0) => { const Y = q + lh * .5; c.fillStyle = col; c.beginPath(); c.arc(X + 5, Y, 5, 0, 7); c.fill(); const tw = write(v, X + W, Y, WHITE, 'right', vs, 700); write(s, X + 16, Y, PALE, 'left', two ? fs * .94 : fs, 500, W - 22 - tw); };
+  const row = ([s, v, col, level, ink], X = X0, W = w0) => {
+    const Y = q + lh * .5; c.fillStyle = col; c.beginPath(); c.arc(X + 5, Y, 5, 0, 7); c.fill(); let tw = write(v, X + W, Y, ink || WHITE, 'right', vs, 700);
+    if (level != null) { // a battery, filled as far as it is charged, always at the same place
+      hc.font = `700 ${vs}px ${FONT}`; const full = hc.measureText('100%').width, bw = fs * (big ? 3.1 : two ? 2 : 1.7), bh = fs * .98, bx = X + W - full - fs * .55 - bw, by = Y - bh / 2, g = 2.4, f = clampN(level, 0, 100) / 100;
+      c.lineWidth = 1.6; c.strokeStyle = '#bfe6f7'; c.fillStyle = 'rgba(2,14,34,.9)'; c.beginPath(); c.roundRect ? c.roundRect(bx, by, bw, bh, 3) : c.rect(bx, by, bw, bh); c.fill(); c.stroke(); c.fillStyle = '#bfe6f7'; c.fillRect(bx + bw + 1, Y - bh * .22, 2.6, bh * .44);
+      c.fillStyle = '#33d06c'; c.fillRect(bx + g, by + g, (bw - 2 * g) * f, bh - 2 * g); c.fillStyle = 'rgba(190,255,210,.45)'; c.fillRect(bx + g, by + g, (bw - 2 * g) * f, (bh - 2 * g) * .32); tw = X + W - bx;
+    }
+    write(s, X + 16, Y, PALE, 'left', two ? fs * .94 : fs, 500, W - 22 - tw);
+  };
   const axis = Y0 => { c.lineWidth = 1; c.strokeStyle = 'rgba(150,220,255,.4)'; c.beginPath(); c.moveTo(X0, Y0); c.lineTo(X0 + w0, Y0); c.stroke(); for (const h of [6, 12, 18]) write(String(h).padStart(2, '0'), X(h), Y0 + fs * .72, BLUE, 'center', Math.max(13, fs * .78), 600); };
   const sun = () => { if (!hs) return; const hg = hs - fs * 1.75, Y0 = q + fs * .25 + hg, top = Math.max(.5, E.solar || 0, ...MADE.map(m => m[1]), ...(SUN || []).map(m => m[1])) * 1.08, Y = v => Y0 - v / top * hg; axis(Y0); if (SUN) { c.setLineDash([5, 4]); c.lineWidth = 2; c.strokeStyle = '#ffd890'; c.beginPath(); for (let h = 0; h <= 24; h += .25) h ? c.lineTo(X(h), Y(sunAt(h))) : c.moveTo(X(h), Y(sunAt(h))); c.stroke(); c.setLineDash([]); } if (E.solar != null) { const v = Math.max(0, E.solar); c.beginPath(); c.moveTo(X(MADE.length ? MADE[0][0] : h0), Y0); MADE.forEach(m => c.lineTo(X(m[0]), Y(m[1]))); c.lineTo(X(h0), Y(v)); c.strokeStyle = '#ffbe55'; c.lineWidth = 2.6; c.stroke(); c.lineTo(X(h0), Y0); c.closePath(); c.fillStyle = 'rgba(255,184,80,.34)'; c.fill(); c.fillStyle = WHITE; c.beginPath(); c.arc(X(h0), Y(v), 4, 0, 7); c.fill(); } q += hs; };
-  rows.forEach((r, i) => { if (two) { row(r, X0 + i % 2 * (w0 / 2 + 8), w0 / 2 - 8); if (i % 2 || i === rows.length - 1) q += lh; } else { row(r); q += lh; if (i === before - 1) sun(); } }); if (two) sun();
-  if (!priced) return; row(['Energy price', cost(E.price) + (w > 290 ? '/kWh' : ''), '#c9a2ff']); q += lh;
+  rows.forEach((r, i) => { if (two) { row(r, X0 + i % 2 * (w0 / 2 + 8), w0 / 2 - 8); if (i % 2 || i === rows.length - 1) q += lh; } else { row(r); q += lh; if (i === before - 1) sun(); } }); if (two || !before) sun();
+  if (priced) { row(['Energy price', cost(E.price) + (w > 290 ? '/kWh' : ''), '#c9a2ff']); q += lh; }
   // green is cheap and orange is expensive, compared with the rest of today; white is now
-  if (hp) { const hg = hp - fs * 1.75, V = PRICES.map(r => r[2]), lo = Math.min(...V), hi = Math.max(...V), top = Math.max(hi, 0) * 1.05 || .01, low = Math.min(lo, 0), Y = v => q + fs * .25 + (top - v) / (top - low) * hg, same = hi - lo < .0005; for (const [a, b, v] of PRICES) { const k = same ? .5 : (v - lo) / (hi - lo), now = h0 >= a && h0 < b, xa = X(a), xb = X(b), y1 = Y(Math.max(v, 0)), y2 = Y(Math.min(v, 0)); c.globalAlpha = b <= h0 ? .5 : 1; c.fillStyle = now ? WHITE : `hsl(${150 - 125 * k},82%,${60 - 4 * k}%)`; c.fillRect(xa, y1, Math.max(1, xb - xa - (xb - xa > 5 ? 2 : .6)), Math.max(2, y2 - y1)); } c.globalAlpha = 1; axis(Y(low)); }
+  if (hp) { const hg = hp - fs * 1.75, V = PRICES.map(r => r[2]), lo = Math.min(...V), hi = Math.max(...V), top = Math.max(hi, 0) * 1.05 || .01, low = Math.min(lo, 0), Y = v => q + fs * .25 + (top - v) / (top - low) * hg, same = hi - lo < .0005; for (const [a, b, v] of PRICES) { const k = same ? .5 : (v - lo) / (hi - lo), now = h0 >= a && h0 < b, xa = X(a), xb = X(b), y1 = Y(Math.max(v, 0)), y2 = Y(Math.min(v, 0)); c.globalAlpha = b <= h0 ? .5 : 1; c.fillStyle = now ? WHITE : `hsl(${150 - 125 * k},82%,${60 - 4 * k}%)`; c.fillRect(xa, y1, Math.max(1, xb - xa - (xb - xa > 5 ? 2 : .6)), Math.max(2, y2 - y1)); } c.globalAlpha = 1; axis(Y(low)); q += hp; }
+  if (charger) row(['EV charger', ev(E.ev), '#5ff0c0']);
 };
 
 // ---------- Every frame ----------
@@ -286,7 +295,7 @@ const example = () => {
   const now = Date.now(), ago = h => Math.round(now - h * 36e5), sin = Math.sin;
   const r = (k, n, ...p) => ({id: k + n, k, n, on: false, p: p.map(([a, b]) => [ago(a), b ? ago(b) : 0])});
   const rings = [r('light', 'Kitchen light', [22.6, 21.9], [16.2, 15.1], [10.4, 9.7], [5.6, 3.1], [.4, 0]), r('media', 'Speaker', [20.8, 18.9], [13.4, 12.2], [8.3, 6], [1.9, 0]), r('heat', 'Heating', [18, 16.4], [11.5, 10.1], [4.9, 3.6]), r('motion', 'Hallway', ...[...Array(15)].map((_, i) => [.9 + i * 1.55 + .4 * sin(i * 9), .7 + i * 1.55 + .4 * sin(i * 9)])), r('door', 'Front door', [15, 14.7], [7.2, 7])];
-  const log = [[.1, 'Kitchen light', 'on'], [.35, 'Living room blinds', 'closed'], [.9, 'Hallway', 'detected'], [1.9, 'Speaker', 'playing'], [2.4, 'Front door', 'locked'], [3.1, 'Kitchen light', 'off'], [3.6, 'Bedroom light', 'off'], [5.6, 'Kitchen light', 'on'], [6, 'Speaker', 'paused']].map(([h, n, s]) => ({t: ago(h), n, s}));
+  const log = [[.003, 'Kitchen light', 'on'], [.007, 'Living room blinds', 'closed'], [.014, 'Hallway', 'detected'], [.9, 'Hallway', 'detected'], [1.9, 'Speaker', 'playing'], [2.4, 'Front door', 'locked'], [3.1, 'Kitchen light', 'off'], [3.6, 'Bedroom light', 'off'], [5.6, 'Kitchen light', 'on'], [6, 'Speaker', 'paused']].map(([h, n, s]) => ({t: ago(h), n, s}));
   const iso = (d, h) => { const x = midnight(d); x.setMinutes(h * 60); return x.toISOString(); }, day = d => { const x = midnight(d); return [x.getFullYear(), String(x.getMonth() + 1).padStart(2, '0'), String(x.getDate()).padStart(2, '0')].join('-'); };
   const sun = h => h > 8.6 && h < 17 ? 3.4 * Math.pow(sin((h - 8.6) / 8.4 * 3.14), 1.25) : 0;
   const price = h => Math.round((.24 + .07 * Math.exp(-((h - 8) ** 2) / 5) + .12 * Math.exp(-((h - 18.5) ** 2) / 6) - .11 * Math.exp(-((h - 13) ** 2) / 8)) * 1e3) / 1e3;

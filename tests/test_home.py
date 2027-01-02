@@ -7,7 +7,7 @@ from datetime import date, timedelta
 import json
 
 from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
-from homeassistant.core import HomeAssistant, SupportsResponse
+from homeassistant.core import CoreState, HomeAssistant, SupportsResponse
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
@@ -178,6 +178,44 @@ async def test_sleeping_tesla(hass: HomeAssistant, app, hass_access_token: str) 
     home(app, rings=["light"])
     seen = await snapshot(app, lambda h: h["ready"] and "car" in h["energy"])
     assert seen["energy"]["car"] == 70
+
+
+async def test_only_the_configuration(hass: HomeAssistant, app, hass_access_token: str) -> None:
+    """Sensors are looked up once and kept. After that, only what is chosen is shown."""
+    await add_house(hass)
+    await connect(hass, app, hass_access_token, satellite=False)
+    home(app, energy={"ev": ""})
+    stored = await app.until_key("stored")
+    assert stored == {
+        "ev": "", "use": "sensor.home_power", "solar": "sensor.solar_inverter_power", "car": "sensor.my_car_battery"
+    }
+    app.do("choices")
+    lists = await app.until_key("choices")
+    assert lists["energy"] == stored and lists["found"] and not lists["starting"]
+
+    home(app, found=True, energy={"use": "sensor.home_power"})
+    seen = await snapshot(app, lambda h: h["ready"] and h["energy"] == {"use": 0.512})
+    app.do("choices")
+    assert (await app.until_key("choices"))["energy"] == {"use": "sensor.home_power"}
+    assert seen["forecast"] == []
+
+    app.do("find")
+    assert (await app.until_key("stored"))["ev"] == "sensor.wallbox_power"
+    await snapshot(app, lambda h: len(h["energy"]) == 4)
+
+
+async def test_while_starting(hass: HomeAssistant, app, hass_access_token: str) -> None:
+    """Home Assistant restarts: nothing is decided until all devices are there."""
+    hass.set_state(CoreState.starting)
+    await connect(hass, app, hass_access_token, satellite=False)
+    home(app)
+    app.do("choices")
+    lists = await app.until_key("choices")
+    assert lists["starting"] and not lists["found"] and lists["energy"] == {}
+    await add_house(hass)
+    hass.set_state(CoreState.running)
+    await snapshot(app, lambda h: len(h["energy"]) == 4)
+    assert not any("stored" in e and not e["stored"] for e in app.seen)
 
 
 async def test_price_forms(hass: HomeAssistant, app, hass_access_token: str) -> None:

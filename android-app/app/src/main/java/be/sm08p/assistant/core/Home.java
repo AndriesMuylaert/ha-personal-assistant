@@ -36,6 +36,9 @@ public final class Home {
             "garage", "gate");
     private static final String[] ENERGY = {"use", "solar", "forecast", "ev", "car", "battery", "price"};
 
+    /** Instead of a sensor: the solar forecast that belongs to the Energy dashboard. */
+    private static final String DASHBOARD = "dashboard";
+
     private static final long DAY_MS = 24 * 3600 * 1000L;
     private static final int REFRESH_MS = 10 * 60000;
     private static final int PER_KIND = 8;
@@ -80,7 +83,10 @@ public final class Home {
     private final Map<String, String> energy = new HashMap<String, String>();
     private final Map<String, String> values = new HashMap<String, String>();
     private final Map<String, String> units = new HashMap<String, String>();
-    private final List<String> solarMeters = new ArrayList<String>();
+    /** Home Assistant is starting: most devices are not there yet. */
+    private boolean starting;
+    /** Keeps what was found, so that the configuration and the screen always agree. */
+    public Store store;
     private JSONObject statistics = new JSONObject();
     private JSONObject forecast = new JSONObject();
     private JSONArray events = new JSONArray();
@@ -102,8 +108,9 @@ public final class Home {
 
     /**
      * What to show: "on", "rings" (a list of kinds), "calendars" (a list of entities), "no_energy",
-     * and "energy" (an entity for each of use, solar, forecast, ev, car, battery and price. Missing means automatic,
-     * empty means not shown).
+     * "energy" (an entity for each of use, solar, forecast, ev, car, battery and price), and "found".
+     * Only these are shown. The first time, without "found", they are looked up once and kept in the
+     * {@link #store}.
      */
     public void use(JSONObject options) {
         if (options.toString().equals(this.options.toString())) {
@@ -136,8 +143,19 @@ public final class Home {
         loadEntities(new Runnable() {
             @Override
             public void run() {
-                if (mine == round) {
-                    choose(mine);
+                if (mine != round) {
+                    return;
+                }
+                choose(mine);
+                if (starting) { // Show what there is, and look again when there is more.
+                    loop.postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (mine == round) {
+                                start();
+                            }
+                        }
+                    }, 10000);
                 }
             }
         });
@@ -156,8 +174,8 @@ public final class Home {
         client.send(Account.json("type", "get_states"), new HaClient.Reply() {
             @Override
             void onResult(JSONObject result) {
-                entities.clear();
                 JSONArray list = result.optJSONArray("list");
+                entities.clear();
                 for (int i = 0; list != null && i < list.length(); i++) {
                     JSONObject s = list.optJSONObject(i);
                     JSONObject a = s.optJSONObject("attributes");
@@ -188,19 +206,35 @@ public final class Home {
                 new HaClient.Reply() {
             @Override
             void onResult(JSONObject result) {
-                JSONArray list = result.optJSONArray("entities");
+                JSONArray list = result.optJSONArray("entities"); // The registry.
                 for (int i = 0; list != null && i < list.length(); i++) {
                     Entity e = entities.get(list.optJSONObject(i).optString("ei"));
                     if (e != null) {
                         e.platform = list.optJSONObject(i).optString("pl");
                     }
                 }
+                loadState(done);
+            }
+
+            @Override
+            void onError(String code, String message) {
+                loadState(done); // Then only the names tell what something is.
+            }
+        });
+    }
+
+    private void loadState(final Runnable done) {
+        client.send(Account.json("type", "get_config"), new HaClient.Reply() {
+            @Override
+            void onResult(JSONObject result) {
+                String state = result.optString("state", "RUNNING");
+                starting = state.equals("NOT_RUNNING") || state.equals("STARTING");
                 done.run();
             }
 
             @Override
             void onError(String code, String message) {
-                done.run(); // Then only the names tell what something is.
+                done.run();
             }
         });
     }
@@ -392,17 +426,22 @@ public final class Home {
 
     private void chooseEnergy(final int mine) {
         energy.clear();
-        solarMeters.clear();
         prices = new JSONArray();
         pricesOf = "";
         if (options.optBoolean("no_energy")) {
             subscribe(mine);
             return;
         }
-        findEnergy(new Runnable() {
+        settle(new Runnable() {
             @Override
             public void run() {
                 if (mine == round) {
+                    JSONObject chosen = options.optJSONObject("energy");
+                    for (String what : ENERGY) {
+                        if (chosen != null && !chosen.optString(what).isEmpty()) {
+                            energy.put(what, chosen.optString(what));
+                        }
+                    }
                     subscribe(mine);
                     loadLevels(mine);
                     loadStatistics(mine);
@@ -439,19 +478,29 @@ public final class Home {
         }
     }
 
+    /** Makes sure that the sensors are chosen: by the user, or the first time by looking for them. */
+    private void settle(Runnable done) {
+        if (starting || options.optBoolean("found")) {
+            done.run();
+        } else {
+            findEnergy(done);
+        }
+    }
+
     /** Starts from the Energy dashboard, and looks at the names for what is not in there. */
     private void findEnergy(final Runnable done) {
         client.send(Account.json("type", "energy/get_prefs"), new HaClient.Reply() {
             @Override
             void onResult(JSONObject prefs) {
                 String solar = "";
+                boolean sunny = false;
                 String battery = "";
                 String price = "";
                 JSONArray sources = prefs.optJSONArray("energy_sources");
                 for (int i = 0; sources != null && i < sources.length(); i++) {
                     JSONObject s = sources.optJSONObject(i);
                     if ("solar".equals(s.optString("type"))) {
-                        solarMeters.add(s.optString("stat_energy_from"));
+                        sunny = true;
                         solar = solar.isEmpty() ? s.optString("stat_rate") : solar;
                     } else if ("battery".equals(s.optString("type")) && battery.isEmpty()) {
                         battery = text(s, "stat_soc");
@@ -470,27 +519,32 @@ public final class Home {
                         charger = rate;
                     }
                 }
-                finish(solar, charger, battery, price);
+                finish(solar, charger, battery, price, sunny);
             }
 
             @Override
             void onError(String code, String message) {
-                finish("", "", "", ""); // No Energy dashboard yet.
+                finish("", "", "", "", false); // No Energy dashboard yet.
             }
 
-            private void finish(String solar, String charger, String battery, String price) {
+            private void finish(String solar, String charger, String battery, String price,
+                    boolean sunny) {
+                JSONObject chosen = options.optJSONObject("energy");
+                chosen = chosen == null ? new JSONObject() : chosen;
                 for (String what : ENERGY) {
                     String id = what.equals("solar") && !solar.isEmpty() ? solar
                             : what.equals("ev") && !charger.isEmpty() ? charger
                             : what.equals("battery") && !battery.isEmpty() ? battery
+                            : what.equals("forecast") && sunny ? DASHBOARD
                             : what.equals("price") ? guessPrice(price) : guess(what);
-                    JSONObject chosen = options.optJSONObject("energy");
-                    if (chosen != null && chosen.has(what)) {
-                        id = chosen.optString(what);
+                    if (!chosen.has(what) && !id.isEmpty()) {
+                        Account.put(chosen, what, id);
                     }
-                    if (!id.isEmpty()) {
-                        energy.put(what, id);
-                    }
+                }
+                Account.put(options, "energy", chosen);
+                Account.put(options, "found", true);
+                if (store != null) {
+                    store.energy(chosen);
                 }
                 done.run();
             }
@@ -813,7 +867,7 @@ public final class Home {
                 }
             });
         }
-        if (!solarMeters.isEmpty()) {
+        if (energy.containsKey("forecast")) {
             client.send(Account.json("type", "energy/solar_forecast"), new HaClient.Reply() {
                 @Override
                 void onResult(JSONObject result) {
@@ -832,6 +886,7 @@ public final class Home {
         unsubscribe();
         final List<String> ids = new ArrayList<String>(tracks.keySet());
         ids.addAll(energy.values());
+        ids.remove(DASHBOARD);
         started = true;
         changed.run();
         if (ids.isEmpty()) {
@@ -1056,7 +1111,7 @@ public final class Home {
 
     /** The lists to choose from in the settings. Call {@link #loadEntities} first. */
     public void choices(final Choices done) {
-        findEnergy(new Runnable() {
+        settle(new Runnable() {
             @Override
             public void run() {
                 JSONArray sensors = new JSONArray();
@@ -1076,9 +1131,35 @@ public final class Home {
                     }
                 }
                 done.ready(Account.json("sensors", sensors, "calendars", calendars,
-                        "energy", new JSONObject(energy), "dashboard", !solarMeters.isEmpty()));
+                        "energy", options.has("energy") ? options.optJSONObject("energy") : new JSONObject(),
+                        "found", options.optBoolean("found"), "starting", starting));
             }
         });
+    }
+
+    /** Forgets the sensors for energy, and looks for them once more. */
+    public void findAgain(final Choices done) {
+        options.remove("energy");
+        options.remove("found");
+        loadEntities(new Runnable() {
+            @Override
+            public void run() {
+                choices(new Choices() {
+                    @Override
+                    public void ready(JSONObject lists) {
+                        done.ready(lists);
+                        if (client.isConnected()) {
+                            start();
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    /** Keeps the sensors that were found. */
+    public interface Store {
+        void energy(JSONObject chosen);
     }
 
     /** Receives the answer of {@link #choices}. */

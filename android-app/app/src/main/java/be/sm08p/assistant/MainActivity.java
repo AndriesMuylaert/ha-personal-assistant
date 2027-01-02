@@ -282,6 +282,16 @@ public class MainActivity extends Activity {
             allow(detail);
         } else if (what.equals("lists")) {
             loadLists();
+        } else if (what.equals("find")) {
+            if (AssistantService.instance != null) {
+                prefs.forgetEnergy();
+                AssistantService.instance.assistant().home.findAgain(new Home.Choices() {
+                    @Override
+                    public void ready(JSONObject lists) {
+                        tell("lists", lists);
+                    }
+                });
+            }
         } else if (what.equals("name")) {
             askName();
         } else if (what.equals("led")) {
