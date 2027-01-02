@@ -1,0 +1,72 @@
+package be.sm08p.assistant.core;
+
+/**
+ * What is on the screen when nobody talks: the dashboard, the avatar, or nothing at all. It knows
+ * nothing about windows, so that it can be tested without a tablet.
+ */
+public final class Rest {
+    public static final int NEVER = 0;
+    public static final int AVATAR = 1;
+    public static final int BLACK = 2;
+
+    private int mode;
+    /** She was asked to come with the button in the configuration, and stays until a touch. */
+    private boolean shown;
+    private boolean saver;
+    private boolean black;
+
+    /** What happens after a while without a touch. The Siri look has nothing to show. */
+    public void use(int wanted, boolean avatar) {
+        mode = wanted == AVATAR && !avatar ? NEVER : wanted;
+        saver &= mode == AVATAR;
+        black &= mode == BLACK;
+        shown &= avatar;
+    }
+
+    public boolean waits() {
+        return mode != NEVER;
+    }
+
+    public void show() {
+        shown = true;
+        saver = false;
+        black = false;
+    }
+
+    /** Nobody touched the screen for a while. */
+    public void expired() {
+        saver = mode == AVATAR;
+        black = mode == BLACK;
+    }
+
+    /** A conversation, a message or an alarm. Afterwards the waiting starts again. */
+    public void busy() {
+        saver = false;
+        black = false;
+    }
+
+    /** A touch on the black screen, or the power button: back to what was there. */
+    public void light() {
+        black = false;
+    }
+
+    /** A touch on the avatar. */
+    public void close() {
+        shown = false;
+        saver = false;
+        black = false;
+    }
+
+    public boolean isBlack() {
+        return black;
+    }
+
+    public boolean isResting() {
+        return saver || black;
+    }
+
+    /** Whether she is there without a conversation. */
+    public boolean isShown() {
+        return !black && (saver || shown);
+    }
+}

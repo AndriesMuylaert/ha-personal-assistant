@@ -130,6 +130,12 @@ final class Prefs implements Account.Store {
         prefs.edit().putString("ui", ui.toString()).apply();
     }
 
+    /** What happens after a while without a touch, see Rest. Before version 2.2 it was yes or no. */
+    int rest() {
+        JSONObject ui = ui();
+        return ui.optInt("rest", ui.optBoolean("saver") ? 1 : 0);
+    }
+
     /** True for the avatar, false for the Siri look. */
     boolean avatar() {
         return ui().optInt("look") == 0;

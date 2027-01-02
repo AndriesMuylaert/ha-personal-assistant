@@ -305,7 +305,7 @@ public class MainActivity extends Activity {
             if (!Overlay.allowed(this)) {
                 toast("First allow showing on top of other apps");
             } else if (AssistantService.instance != null) {
-                AssistantService.instance.assistant().open();
+                AssistantService.instance.show();
             }
         }
     }

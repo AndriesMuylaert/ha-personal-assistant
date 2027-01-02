@@ -1,8 +1,11 @@
 package be.sm08p.assistant;
 
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.IntentFilter;
 import android.content.Intent;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.os.Handler;
 import android.os.PowerManager;
@@ -25,6 +28,7 @@ import org.json.JSONObject;
 
 import be.sm08p.assistant.core.Assistant;
 import be.sm08p.assistant.core.Assistant.Phase;
+import be.sm08p.assistant.core.Rest;
 import be.sm08p.assistant.core.Tile;
 
 /** Shows the assistant on top of other apps, and the round button to open it. */
@@ -46,19 +50,20 @@ final class Overlay {
     private final Handler handler = new Handler();
     /** Null for the Siri look. */
     private Avatar avatar;
-    private boolean saver;
-    /** Notices touches anywhere, without taking them. Only for the screensaver. */
+    private final Rest rest = new Rest();
+    /** The black screen, in front of everything. */
+    private View black;
+    /** Notices touches anywhere, without taking them. Only while waiting for the screensaver. */
     private View watcher;
     private final Runnable startSaver = new Runnable() {
         @Override
         public void run() {
             PowerManager power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
-            if (avatar == null || MainActivity.busy() || !power.isInteractive()
-                    || assistant.phase != Phase.HIDDEN) {
+            if (!power.isInteractive() || assistant.phase != Phase.HIDDEN || assistant.isRinging()) {
                 waitForSaver();
                 return;
             }
-            saver = true;
+            rest.expired();
             update();
         }
     };
@@ -109,7 +114,8 @@ final class Overlay {
         if (button != null) {
             button.setBackgroundResource(face());
         }
-        watch(avatar != null && prefs.ui().optBoolean("saver"));
+        rest.use(prefs.rest(), avatar != null);
+        watch(rest.waits());
     }
 
     void homeChanged() {
@@ -119,7 +125,7 @@ final class Overlay {
     }
 
     private void closeScreen() {
-        saver = false;
+        rest.close();
         if (parked != null) {
             parked.removeAllViews();
             windows.removeView(parked);
@@ -136,7 +142,6 @@ final class Overlay {
     private void watch(boolean on) {
         handler.removeCallbacks(startSaver);
         if (!on || !allowed(context)) {
-            saver = false;
             if (watcher != null) {
                 windows.removeView(watcher);
                 watcher = null;
@@ -154,7 +159,9 @@ final class Overlay {
             WindowManager.LayoutParams place = new WindowManager.LayoutParams(1, 1, TYPE_OVERLAY,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                             | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                            | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+                            | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+                            // Android should not switch the screen off before it is time.
+                            | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
                     PixelFormat.TRANSLUCENT);
             place.gravity = Gravity.TOP | Gravity.LEFT;
             try {
@@ -168,7 +175,7 @@ final class Overlay {
 
     private void waitForSaver() {
         handler.removeCallbacks(startSaver);
-        if (watcher != null && !saver) {
+        if (watcher != null && !rest.isResting()) {
             handler.postDelayed(startSaver, 60000L * Math.max(1, prefs.ui().optInt("mins", 5)));
         }
     }
@@ -179,7 +186,7 @@ final class Overlay {
             if (assistant.phase != Phase.HIDDEN) {
                 assistant.close();
             }
-            saver = false;
+            rest.close();
             MainActivity.coming(); // She makes room before it is there.
             context.startActivity(new Intent(context, MainActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -192,7 +199,7 @@ final class Overlay {
                 throw new IllegalStateException(e);
             }
             prefs.setUi(ui);
-            saver = false;
+            rest.busy();
             waitForSaver();
             update();
         } else if (what.equals("touched")) {
@@ -222,7 +229,7 @@ final class Overlay {
             if (assistant.phase != Phase.HIDDEN) {
                 assistant.close();
             }
-            saver = false;
+            rest.close();
             waitForSaver();
             update();
         }
@@ -240,14 +247,18 @@ final class Overlay {
     void update() {
         boolean busy = assistant.phase != Phase.HIDDEN || assistant.isRinging();
         if (busy) { // After a conversation, the waiting starts again.
-            saver = false;
+            rest.busy();
             waitForSaver();
         }
         boolean keep = avatar != null && prefs.ui().optBoolean("keep") && !MainActivity.busy();
-        boolean open = busy || saver || keep;
+        boolean open = !rest.isBlack() && (busy || rest.isShown() || keep);
         if (!allowed(context)) {
             return;
         }
+        if (rest.waits() && watcher == null) { // The permission came later.
+            watch(true);
+        }
+        showBlack(rest.isBlack());
         if (open && screen == null && parked != null) {
             screen = parked;
             parked = null;
@@ -266,9 +277,95 @@ final class Overlay {
             screen.changed(open);
         }
         if (avatar != null) {
-            avatar.show(screen != null, saver || keep);
+            avatar.show(screen != null && !rest.isBlack(), rest.isShown() || keep);
         }
-        showButton(!open && prefs.button());
+        showButton(!open && !rest.isBlack() && prefs.button());
+    }
+
+    /** Shows her without a conversation, until a touch. Returns false for the Siri look. */
+    boolean show() {
+        if (avatar == null) {
+            return false;
+        }
+        rest.show();
+        waitForSaver();
+        update();
+        return true;
+    }
+
+    /** The power button: whoever presses it wants to see something. */
+    private final BroadcastReceiver screenOn = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent intent) {
+            light();
+        }
+    };
+
+    private void light() {
+        if (rest.isBlack()) {
+            rest.light();
+            waitForSaver();
+            update();
+        }
+    }
+
+    /**
+     * Nothing but black, and the light of the screen as low as it goes. The screen may also go off
+     * now, which Android does after its own time.
+     */
+    private void showBlack(boolean show) {
+        if (show == (black != null)) {
+            return;
+        }
+        if (watcher != null) {
+            WindowManager.LayoutParams place = (WindowManager.LayoutParams) watcher.getLayoutParams();
+            if (show) {
+                place.flags &= ~WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+            } else {
+                place.flags |= WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+            }
+            windows.updateViewLayout(watcher, place);
+        }
+        if (!show) {
+            context.unregisterReceiver(screenOn);
+            windows.removeView(black);
+            black = null;
+            return;
+        }
+        black = new View(context) {
+            @Override
+            public boolean onTouchEvent(MotionEvent e) {
+                if (e.getActionMasked() == MotionEvent.ACTION_UP) { // Nothing below gets this touch.
+                    light();
+                }
+                return true;
+            }
+
+            @Override
+            public boolean dispatchKeyEvent(KeyEvent e) {
+                if (e.getAction() == KeyEvent.ACTION_UP) {
+                    light();
+                }
+                return true;
+            }
+        };
+        black.setBackgroundColor(Color.BLACK);
+        black.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        WindowManager.LayoutParams place = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+                TYPE_OVERLAY, WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.OPAQUE);
+        place.screenBrightness = 0;
+        place.buttonBrightness = 0;
+        try {
+            windows.addView(black, place);
+            context.registerReceiver(screenOn, new IntentFilter(Intent.ACTION_SCREEN_ON));
+        } catch (WindowManager.BadTokenException e) {
+            black = null;
+            rest.light();
+        }
     }
 
     private static WindowManager.LayoutParams screenPlace(boolean typing) {
@@ -320,6 +417,7 @@ final class Overlay {
         showButton(false);
         watch(false);
         closeScreen();
+        showBlack(false);
         if (avatar != null) {
             avatar.destroy();
             avatar = null;

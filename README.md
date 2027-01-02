@@ -80,7 +80,7 @@ Open the app from its icon for the settings. Each hexagon shows whether it is re
 | **Wake words** | Choose them, make them stricter or more eager, and test them. |
 | **Sound and microphone** | Volume, sounds, microphone off, the round button, and the name of the tablet. |
 | **SM08P light bar** | A colour for listening, thinking, speaking, and for a timer or a problem. |
-| **Avatar or Siri look** | The look, and the screensaver. |
+| **Avatar or Siri look** | The look, and what happens when nobody touches the screen for 1, 5, 10 or 30 minutes: nothing, the avatar, or a black screen. |
 | **MCP devices** | Which kinds of devices appear as buttons: lights, media players, cameras, groups, switches and more. |
 | **History background** | What the rings show, and how busy the background is. |
 | **Energy** | The sensors: solar and its forecast, home usage, home battery, EV charger, car charge and the energy price of today. They are filled in from your Energy dashboard, or found by name. The price graph works with every sensor that keeps the prices of the day in its details, and with Nord Pool. |
@@ -165,7 +165,8 @@ The tablet appears in Home Assistant by itself. Repeat this for each tablet. Aft
 | Tap the microphone (or the orb) while you talk | End your sentence now. |
 | Tap the avatar, or outside the cards | Close the assistant. |
 | Tap a camera in the list of devices | See its picture. |
-| Touch the screensaver | Go back to your dashboard. |
+| Touch the screensaver or the black screen | Go back to your dashboard. |
+| Say a wake word while the screen is black | She comes back and listens. |
 | Say a wake word while it speaks | Interrupt it. |
 | Say a wake word while a timer rings | Stop the timer. |
 

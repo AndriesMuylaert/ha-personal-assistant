@@ -167,6 +167,13 @@ public class AssistantService extends Service {
         refresh();
     }
 
+    /** Only shows her. The Siri look is nothing without a conversation, so that one listens. */
+    void show() {
+        if (!overlay.show()) {
+            assistant.open();
+        }
+    }
+
     /** Looks again whether the avatar may be in front. */
     void updateLater(long ms) {
         handler.postDelayed(new Runnable() {
