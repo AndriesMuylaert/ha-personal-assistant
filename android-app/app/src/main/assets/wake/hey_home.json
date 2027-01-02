@@ -2,7 +2,7 @@
   "type": "micro",
   "wake_word": "Hey Home",
   "author": "Personal Assistant for Android",
-  "website": "https://github.com/AndriesMuylaert/voice-satellite-android",
+  "website": "https://github.com/AndriesMuylaert/personal-assistant-android",
   "model": "hey_home.tflite",
   "trained_languages": ["en"],
   "version": 2,
