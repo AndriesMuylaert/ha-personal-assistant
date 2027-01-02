@@ -47,6 +47,21 @@ public class TestRest {
         r.use(Rest.BLACK, false);
         r.expired();
         check("but it can go black", r.isBlack());
+
+        r.use(Rest.AVATAR, true);
+        r.show();
+        r.leave();
+        check("room for the Home Assistant app", r.isAway() && !r.isShown());
+        r.expired();
+        check("the screensaver brings her back", !r.isAway() && r.isShown());
+        r.leave();
+        r.busy();
+        check("and so does a conversation", !r.isAway());
+        r.use(Rest.BLACK, true);
+        r.leave();
+        r.expired();
+        r.light();
+        check("after the black screen the app is still there", r.isAway() && !r.isShown());
         System.out.println("ok");
     }
 }

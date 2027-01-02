@@ -115,6 +115,7 @@ final class Overlay {
             button.setBackgroundResource(face());
         }
         rest.use(prefs.rest(), avatar != null);
+        rest.back();
         watch(rest.waits());
     }
 
@@ -191,6 +192,15 @@ final class Overlay {
             context.startActivity(new Intent(context, MainActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             update();
+        } else if (what.equals("home")) {
+            if (assistant.phase != Phase.HIDDEN) {
+                assistant.close();
+            }
+            if (HomeApp.open(context)) {
+                rest.leave();
+                waitForSaver();
+            }
+            update();
         } else if (what.equals("keep")) {
             JSONObject ui = prefs.ui();
             try {
@@ -250,7 +260,8 @@ final class Overlay {
             rest.busy();
             waitForSaver();
         }
-        boolean keep = avatar != null && prefs.ui().optBoolean("keep") && !MainActivity.busy();
+        boolean keep = avatar != null && prefs.ui().optBoolean("keep") && !MainActivity.busy()
+                && !rest.isAway();
         boolean open = !rest.isBlack() && (busy || rest.isShown() || keep);
         if (!allowed(context)) {
             return;

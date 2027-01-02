@@ -14,6 +14,8 @@ public final class Rest {
     private boolean shown;
     private boolean saver;
     private boolean black;
+    /** The user went to the Home Assistant app, so she does not stay in front of it. */
+    private boolean away;
 
     /** What happens after a while without a touch. The Siri look has nothing to show. */
     public void use(int wanted, boolean avatar) {
@@ -28,6 +30,7 @@ public final class Rest {
     }
 
     public void show() {
+        away = false;
         shown = true;
         saver = false;
         black = false;
@@ -37,10 +40,12 @@ public final class Rest {
     public void expired() {
         saver = mode == AVATAR;
         black = mode == BLACK;
+        away &= !saver;
     }
 
     /** A conversation, a message or an alarm. Afterwards the waiting starts again. */
     public void busy() {
+        away = false;
         saver = false;
         black = false;
     }
@@ -55,6 +60,21 @@ public final class Rest {
         shown = false;
         saver = false;
         black = false;
+    }
+
+    /** Makes room for another app, until somebody talks to her or asks for her again. */
+    public void leave() {
+        close();
+        away = true;
+    }
+
+    /** The settings changed: she may be in front again. */
+    public void back() {
+        away = false;
+    }
+
+    public boolean isAway() {
+        return away;
     }
 
     public boolean isBlack() {

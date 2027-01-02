@@ -30,7 +30,7 @@ button:active{background:#1778bd}
 .hex{position:absolute;bottom:14px;width:98px;height:110px;padding:0;border:0;background:none;color:#fff;font:600 13px/1.15 var(--f);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;z-index:2}
 .hex:active{background:none}.hex svg.h{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible}.hex .h path{fill:rgba(5,40,86,.9);stroke:rgba(140,215,255,.85);stroke-width:2}
 .hex.on .h path{fill:#0b7fd6;stroke:#fff;stroke-width:3}.hex svg.i{position:relative;width:26px;height:26px;fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.hex span{position:relative}
-#conf{left:14px}
+#conf{left:14px}#happ{right:14px}.hex img{position:relative;width:36px;height:36px;border-radius:9px}
 @media (max-width:600px){#foot{padding:44px 10px 104px}#foot{padding-bottom:124px}.hex{bottom:8px}}
 #cam{z-index:3;position:absolute;top:0;right:0;bottom:0;left:0;background:rgba(2,9,24,.9);display:none;place-items:center;padding:24px}#cam img{max-width:100%;max-height:100%;border-radius:16px;border:1px solid var(--edge)}#cam.on{display:grid}
 </style>
@@ -42,6 +42,7 @@ button:active{background:#1778bd}
  <div class="row"><button class="round" id="keys" aria-label="Type a question"><svg viewBox="0 0 24 24"><path d="M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10"/></svg></button><button class="round" id="talk" aria-label="Talk"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4"/></svg></button><button class="round" id="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
 </div>
 <button class="hex" id="conf"><svg class="h" viewBox="0 0 87 100" preserveAspectRatio="none"><path vector-effect="non-scaling-stroke" d="M43.5 0 87 25 87 75 43.5 100 0 75 0 25z"/></svg><svg class="i" viewBox="0 0 24 24"><path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.100 2.100M16.300 16.300l2.100 2.100M5.600 18.400l2.100-2.100M16.300 7.700l2.100-2.100"/></svg><span>Configuration</span></button>
+<button class="hex" id="happ"><svg class="h" viewBox="0 0 87 100" preserveAspectRatio="none"><path vector-effect="non-scaling-stroke" d="M43.5 0 87 25 87 75 43.5 100 0 75 0 25z"/></svg><svg class="i" viewBox="0 0 24 24"><path d="M4 11.500 12 4l8 7.500M6.500 9.500V20h11V9.500M10 20v-6h4v6"/></svg><img alt="" hidden><span>Home<br>Assistant</span></button>
 <div id="cam"><img alt=""></div>
 <script src="face.js"></script>
 <script src="avatar.js"></script>
@@ -103,6 +104,8 @@ const App = {
     $('timers').replaceChildren(...s.timers.map(t => { const d = el('div', 'timer' + (t.ringing ? ' ring' : ''), t.name || 'Timer', el('b', '', t.ringing ? 'Time is up' : time(t.ends))); d.dataset.ends = t.ringing ? '' : t.ends; if (t.ringing) { const b = el('button', '', 'Stop'); b.onclick = () => send('stop'); d.append(b); } return d; }));
   },
   home(h) { setHome(h); },
+  // the icon of the Home Assistant app on this tablet, or empty without the app
+  homeApp(src) { const i = $('happ').querySelector('img'); i.src = src || 'data:,'; i.hidden = !src; $('happ').querySelector('.i').style.display = src ? 'none' : ''; },
   look(l) { look = l; hudOld = true; },
   // the battery of the tablet in her chest: 0 to 100, or -1
   battery(n) { if (n !== battery) { battery = n; bodyDone = false; last = 0; } },
@@ -112,7 +115,7 @@ const time = ends => { const s = Math.max(0, Math.round((ends - Date.now()) / 10
 setInterval(() => document.querySelectorAll('.timer').forEach(d => { if (d.dataset.ends) d.querySelector('b').textContent = time(+d.dataset.ends); }), 500);
 $('keys').onclick = () => send('keyboard'); $('talk').onclick = () => send('talk'); $('close').onclick = () => send('close');
 $('cam').onclick = () => { $('cam').className = ''; send('touched'); };
-$('conf').onclick = () => send('settings');
+$('conf').onclick = () => send('settings'); $('happ').onclick = () => send('home');
 // without a conversation, a touch on her starts one while she stays in front
 ['room', 'rain', 'rings', 'av'].forEach(i => { $(i).onclick = () => send(S.keep && S.phase === 'HIDDEN' ? 'talk' : 'close'); });
 $('answer').onscroll = () => send('touched');

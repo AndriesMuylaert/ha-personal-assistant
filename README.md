@@ -52,7 +52,7 @@ She looks at you, moves her mouth with the sound of her voice, and shows what sh
 - **On the right**: what you take from the grid, home usage, the heat pump, solar power with the forecast, the home battery, the energy price of today, the charge of the car and the EV charger. You only see what you have and choose.
 - **The battery in her chest** is the one of the tablet.
 
-The hexagon **Configuration** opens the settings. There, **Avatar in front** lets her stay on the screen, also without a conversation: then touch her to talk.
+The hexagon **Configuration** opens the settings. There, **Avatar in front** lets her stay on the screen, also without a conversation: then touch her to talk. The hexagon **Home Assistant** opens the official Home Assistant app, with the icon of that app, or its page in the Play Store when you do not have it. She makes room for it, and comes back when you talk to her or with the screensaver.
 
 | On an upright tablet | As a screensaver |
 |---|---|

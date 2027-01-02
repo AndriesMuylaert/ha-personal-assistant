@@ -84,13 +84,22 @@ final class Avatar {
         return web;
     }
 
-    /** Fills the battery in her chest, again every half minute while she is on the screen. */
+    private String homeIcon = "";
+    /**
+     * Fills the battery in her chest, and looks for the Home Assistant app, every half minute while
+     * she is on the screen.
+     */
     private final Runnable charge = new Runnable() {
         @Override
         public void run() {
             if (visible && web != null) {
                 if (ready) {
                     Web.call(web, "battery", String.valueOf(battery(web.getContext())));
+                    String icon = HomeApp.icon(web.getContext());
+                    if (!icon.equals(homeIcon)) {
+                        homeIcon = icon;
+                        Web.call(web, "homeApp", JSONObject.quote(icon));
+                    }
                 }
                 handler.postDelayed(this, ready ? 30000 : 1000);
             }
