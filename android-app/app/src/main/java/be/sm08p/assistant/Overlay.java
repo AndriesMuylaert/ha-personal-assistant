@@ -76,6 +76,11 @@ final class Overlay {
         return android.provider.Settings.canDrawOverlays(context);
     }
 
+    /** What the round button shows: her, or the coloured orb for the Siri look. */
+    private int face() {
+        return avatar != null ? R.drawable.talk : R.drawable.orb;
+    }
+
     /** Uses the chosen look. */
     void settingsChanged() {
         boolean wanted = prefs.avatar() && Avatar.problem.isEmpty();
@@ -100,6 +105,9 @@ final class Overlay {
             avatar = null;
         } else if (avatar != null) {
             avatar.look();
+        }
+        if (button != null) {
+            button.setBackgroundResource(face());
         }
         watch(avatar != null && prefs.ui().optBoolean("saver"));
     }
@@ -328,7 +336,7 @@ final class Overlay {
 
         RoundButton(Context context) {
             super(context);
-            setBackgroundResource(R.drawable.orb);
+            setBackgroundResource(face());
             setContentDescription("Talk to the assistant");
             setAlpha(0.9f);
         }

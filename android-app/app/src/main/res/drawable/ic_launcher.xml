@@ -1,9 +1,7 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="48dp" android:height="48dp"
-    android:viewportWidth="48" android:viewportHeight="48">
-    <path android:fillColor="#1A1446" android:pathData="M10,2h28a8,8 0 0 1 8,8v28a8,8 0 0 1 -8,8h-28a8,8 0 0 1 -8,-8v-28a8,8 0 0 1 8,-8z" />
-    <path android:fillColor="#2F8BFF" android:pathData="M24,8a16,16 0 0 0 -16,16a16,16 0 0 0 4.7,11.3l11.3,-11.3z" />
-    <path android:fillColor="#22D3EE" android:pathData="M12.7,35.3a16,16 0 0 0 22.6,0l-11.3,-11.3z" />
-    <path android:fillColor="#F45BD1" android:pathData="M35.3,35.3a16,16 0 0 0 4.7,-11.3a16,16 0 0 0 -16,-16v16z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M21,14h6v14h-6z M15,19h4v8h-4z M29,19h4v8h-4z" />
-</vector>
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/launcher_back" />
+    <foreground android:drawable="@drawable/launcher_her" />
+    <!-- For the coloured icons of Android 13 and newer. -->
+    <monochrome android:drawable="@drawable/launcher_mono" />
+</adaptive-icon>
