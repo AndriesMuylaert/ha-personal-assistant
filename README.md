@@ -97,6 +97,7 @@ If a tablet cannot draw the avatar, the app uses the Siri look and says why unde
 - **Each wake word can have its own assistant.** For example an AI model for "Hey Jarvis", and the fast built-in one for "Hey Home".
 - It asks back and keeps listening, shows the devices it switched, and can interrupt itself when you say the wake word again.
 - Timers, announcements, and questions from automations.
+- **The tablet is also a media player.** [Chime TTS](https://github.com/nimroddolev/chime_tts) and every text-to-speech action can use it: the assistant appears and says it, with her mouth following the sound.
 - Type instead of talk, with the keyboard button.
 - Optional: the light bar of the tablet shows what the assistant does, through [SM08P LED Bridge](https://github.com/AndriesMuylaert/android-sm08p-controllable-led).
 
@@ -184,6 +185,7 @@ In Home Assistant you get these for each tablet (the exact names can differ on y
 | `switch.sm08p_tablet_microphone_off` | Switches the microphone off. Only a touch on the tablet itself can then start it. |
 | `number.sm08p_tablet_assistant_volume` | How loud it speaks. |
 | `button.sm08p_tablet_start_listening` | Starts listening, for example from a motion sensor. |
+| `media_player.sm08p_tablet_media_player` | Says every sound that is played on it. |
 
 Example: ask a question, and act on the answer.
 
@@ -211,6 +213,29 @@ actions:
           area_id: living_room
 ```
 
+### Let her speak, also with Chime TTS
+
+Play speech on the media player of the tablet, and the assistant appears and says it. With [Chime TTS](https://github.com/nimroddolev/chime_tts), a chime goes before it:
+
+```yaml
+action: chime_tts.say
+data:
+  entity_id: media_player.sm08p_tablet_media_player
+  chime_path: bells
+  message: The washing machine is ready.
+  tts_platform: tts.home_assistant_cloud
+  volume_level: 0.6
+  announce: true
+```
+
+Use your own text-to-speech entity for `tts_platform`. It also works with `tts.speak`, and with sounds under **Media**.
+
+- You also see the text, when it is known: for speech of Home Assistant, and for `chime_tts.say` with the media player as `entity_id`. Otherwise she speaks without a text on the screen.
+- The volume is the same as **Assistant volume**. Chime TTS puts it back afterwards.
+- Something new replaces what she is saying. A wake word or a touch interrupts it.
+- It is made for speech and short sounds. She would also "sing" a song, and stay on the screen until it ends.
+- The media player is not shared with your voice assistants at first. You can change that under **Settings > Voice assistants > Expose**.
+
 ## The wake words
 
 All four are [microWakeWord](https://github.com/OHF-Voice/micro-wake-word) models, the same kind as in the Home Assistant Voice Preview Edition. The app runs them with its own small engine, without native libraries.
@@ -236,6 +261,7 @@ To use your own model, replace a `.tflite` and `.json` pair in `android-app/app/
 
 ## Problems
 
+- **Chime TTS says nothing.** Its folder for temporary files has to be in a media folder of Home Assistant, which is so by default (`/media/sounds/temp/chime_tts/`). Look at its own log for the reason.
 - **The tablet has no screen for "Show on top of other apps".** Run `adb shell appops set be.sm08p.assistant SYSTEM_ALERT_WINDOW allow`.
 - **It does not react to the wake word.** Open the app and look at the bar under **Wake words** while you say it. If it says there is no sound, another app is using the microphone, or Android blocks it. Check the three permissions, and restart the tablet.
 - **"Home Assistant can't understand speech yet" or "can't speak yet".** The assistant misses a speech engine. See [Before you start](#before-you-start-a-voice-assistant-in-home-assistant).

@@ -16,6 +16,11 @@
         "name": "Start listening"
       }
     },
+    "media_player": {
+      "player": {
+        "name": "Media player"
+      }
+    },
     "number": {
       "volume": {
         "name": "Assistant volume"

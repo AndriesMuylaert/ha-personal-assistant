@@ -36,6 +36,4 @@ class Volume(TabletEntity, NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         """Change the volume."""
-        self.tablet.message("settings", volume=int(value))
-        self.tablet.volume = int(value)
-        self.tablet.changed()
+        self.tablet.set_volume(int(value))

@@ -61,6 +61,8 @@ def ws_connect(
             tablet.send = None
             if tablet.satellite:
                 tablet.satellite.disconnected()
+            if tablet.player:
+                tablet.player.ended()
             tablet.changed()
 
     tablet.send = send
@@ -153,6 +155,8 @@ def _report(
         satellite.hass.async_create_task(satellite.cancel_run())
     if "announced" in msg:
         satellite.announced(msg["announced"])
+        if tablet.player:
+            tablet.player.ended(msg["announced"])
     for key in ("muted", "volume"):
         if key in msg:
             setattr(tablet, key, msg[key])

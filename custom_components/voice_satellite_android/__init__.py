@@ -1,4 +1,4 @@
-"""Use a YC-SM08P Android tablet as a voice assistant."""
+"""Use an Android tablet as a voice assistant."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = [
     Platform.ASSIST_SATELLITE,
     Platform.BUTTON,
+    Platform.MEDIA_PLAYER,
     Platform.NUMBER,
     Platform.SELECT,
     Platform.SWITCH,

@@ -4,12 +4,12 @@
   "after_dependencies": ["mcp_server"],
   "codeowners": ["@AndriesMuylaert"],
   "config_flow": true,
-  "dependencies": ["assist_pipeline", "assist_satellite", "intent", "websocket_api"],
+  "dependencies": ["assist_pipeline", "assist_satellite", "intent", "media_source", "websocket_api"],
   "documentation": "https://github.com/AndriesMuylaert/personal-assistant-android",
   "integration_type": "hub",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/AndriesMuylaert/personal-assistant-android/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "2.3.0"
+  "version": "2.4.0"
 }

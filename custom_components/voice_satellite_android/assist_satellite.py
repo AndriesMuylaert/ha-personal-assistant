@@ -272,7 +272,7 @@ class TabletSatellite(TabletEntity, AssistSatelliteEntity):
     async def _play(
         self, announcement: AssistSatelliteAnnouncement, listen: bool
     ) -> None:
-        self._announcement += 1
+        self._announcement = self.tablet.next_announcement()
         self._announced = self.hass.loop.create_future()
         self.tablet.message(
             "announce",

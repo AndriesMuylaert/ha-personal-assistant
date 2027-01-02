@@ -14,6 +14,7 @@ from .const import CONF_TABLETS, DOMAIN
 
 if TYPE_CHECKING:
     from .assist_satellite import TabletSatellite
+    from .media_player import TabletPlayer
 
 type AssistantConfigEntry = ConfigEntry[Hub]
 
@@ -30,6 +31,8 @@ class Tablet:
     muted: bool = False
     volume: int = 80
     satellite: TabletSatellite | None = None
+    player: TabletPlayer | None = None
+    announcements: int = 0
     send: Callable[[dict[str, Any]], None] | None = None
     listeners: list[Callable[[], None]] = field(default_factory=list)
 
@@ -44,6 +47,19 @@ class Tablet:
         if self.send is None:
             raise HomeAssistantError(f"{self.name} is not connected")
         self.send({"type": kind, **data})
+
+    @callback
+    def next_announcement(self) -> int:
+        """Return a number for something to say. The app reports it back when it was said."""
+        self.announcements += 1
+        return self.announcements
+
+    @callback
+    def set_volume(self, volume: int) -> None:
+        """Change how loud the tablet speaks."""
+        self.message("settings", volume=volume)
+        self.volume = volume
+        self.changed()
 
     @callback
     def listen(self, listener: Callable[[], None]) -> Callable[[], None]:

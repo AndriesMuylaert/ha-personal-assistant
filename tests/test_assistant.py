@@ -6,7 +6,10 @@ import asyncio
 
 from homeassistant.components.assist_pipeline import async_update_pipeline
 from homeassistant.components.assist_pipeline.pipeline import async_get_pipeline
-from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
+from homeassistant.components.homeassistant.exposed_entities import (
+    async_expose_entity,
+    async_should_expose,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er, intent
 from homeassistant.setup import async_setup_component
@@ -247,6 +250,88 @@ async def test_announce_and_ask(
     app.do("finish")
     assert (await question)["id"] == "yes"
     assert hass.states.get(SATELLITE).state == "idle"
+
+
+async def test_media_player(
+    hass: HomeAssistant, app, integration, hass_access_token, tmp_path
+) -> None:
+    """The assistant says what is played on the tablet."""
+    player = "media_player.hall_tablet_media_player"
+
+    async def call(service: str, **data) -> None:
+        await hass.services.async_call(
+            "media_player", service, {"entity_id": player, **data}, blocking=True
+        )
+
+    async def play(media: str) -> str:
+        app.seen.clear()
+        await call("play_media", media_content_id=media, media_content_type="music", announce=True)
+        assert hass.states.get(player).state == "playing"
+        return (await app.until_key("play"))[0]
+
+    async def idle() -> None:
+        async with asyncio.timeout(5):
+            while hass.states.get(player).state != "idle":
+                await asyncio.sleep(0.02)
+
+    await connect(hass, app, hass_access_token)
+    assert hass.states.get(player).attributes["supported_features"] & 0x100000  # Announce
+
+    # The text is known for the speech of Home Assistant.
+    url = await play("media-source://tts/tts.fake_tts?message=Dinner+is+ready%21")
+    assert url.startswith(f"{app.url}/api/tts_proxy/")
+    assert hass.states.get(player).attributes["media_title"] == "Dinner is ready!"
+    await app.until(phase="SHOWING", answer="Dinner is ready!")
+    await idle()
+    assert "media_title" not in hass.states.get(player).attributes
+
+    # Chime TTS: the volume, a file, and the old volume. Its text comes from its own action.
+    async def say(_call) -> None:
+        """Do nothing, the test plays the file."""
+
+    hass.services.async_register("chime_tts", "say", say)
+    (tmp_path / "chime tts.mp3").write_bytes(b"x")
+    hass.config.media_dirs = {"local": str(tmp_path)}
+    await hass.services.async_call(
+        "chime_tts", "say",
+        {"entity_id": [player], "message": "The <break time='1s'/> washing is done."}, blocking=True,
+    )
+    await call("volume_set", volume_level=0.42)
+    await app.until(settings="null,42,null")
+    assert hass.states.get(player).attributes["volume_level"] == 0.42
+    url = await play("media-source://media_source/local/chime tts.mp3")
+    assert url.startswith(f"{app.url}/media/local/chime%20tts.mp3?authSig=")
+    await app.until(answer="The washing is done.")
+    await idle()
+
+    # Without a text, and from somewhere else. Stop, and something new in between.
+    app.do("length 5000")
+    assert await play("http://10.0.0.9/media/bell.mp3") == "http://10.0.0.9/media/bell.mp3"
+    await play("http://10.0.0.9/other.mp3")
+    await asyncio.sleep(0.3)
+    assert hass.states.get(player).state == "playing"
+    await call("media_stop")
+    await app.until(phase="HIDDEN")
+    await idle()
+
+    # An announcement of the satellite takes over, and both end.
+    await play("http://10.0.0.9/other.mp3")
+    app.do("length 200")
+    await hass.services.async_call(
+        "assist_satellite", "announce", {"entity_id": SATELLITE, "message": "Hi"}, blocking=True
+    )
+    await idle()
+
+    # The tablet does not offer itself as a device, until the user wants that.
+    assert not async_should_expose(hass, "conversation", player)
+
+    # Nobody says that it ended when the tablet is gone.
+    app.do("length 5000")
+    await play("http://10.0.0.9/other.mp3")
+    app.process.kill()
+    async with asyncio.timeout(5):
+        while hass.states.get(player).state != "unavailable":
+            await asyncio.sleep(0.05)
 
 
 async def test_timer(hass: HomeAssistant, app, integration, hass_access_token) -> None:

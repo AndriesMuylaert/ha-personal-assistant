@@ -23,6 +23,7 @@ public class TestTablet {
     static final ScheduledExecutorService THREAD = Executors.newSingleThreadScheduledExecutor();
     static Assistant assistant;
     static String last = "";
+    static int length = 200;
 
     static synchronized void print(Object... pairs) throws RuntimeException {
         try {
@@ -99,7 +100,7 @@ public class TestTablet {
 
             public void play(List<String> urls, final Runnable done) {
                 print("play", new JSONArray(urls));
-                THREAD.schedule(done, 200, TimeUnit.MILLISECONDS);
+                THREAD.schedule(done, length, TimeUnit.MILLISECONDS);
             }
 
             public void homeChanged() {
@@ -165,7 +166,9 @@ public class TestTablet {
                 final String command = line;
                 loop.post(new Runnable() {
                     public void run() {
-                        if (w[0].equals("home")) {
+                        if (w[0].equals("length")) {
+                            length = Integer.parseInt(w[1]);
+                        } else if (w[0].equals("home")) {
                             assistant.home.use(json(command.substring(5)));
                         } else if (w[0].equals("choices")) {
                             assistant.home.loadEntities(new Runnable() {

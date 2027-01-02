@@ -253,6 +253,10 @@ public final class Assistant implements HaClient.Listener {
             }
         } else if (type.equals("announce")) {
             announce(m);
+        } else if (type.equals("stop")) {
+            if (announcement != 0 && announcement == m.optInt("announcement")) {
+                close();
+            }
         } else if (type.equals("timer")) {
             timer(m.optString("event"), m.optJSONObject("timer"));
         } else if (type.equals("listen")) {
@@ -672,7 +676,8 @@ public final class Assistant implements HaClient.Listener {
         if (!m.isNull("before")) {
             urls.add(absolute(m.optString("before")));
         }
-        urls.add(absolute(m.optString("url")));
+        String url = m.optString("url");
+        urls.add(m.optBoolean("external") ? url : absolute(url));
         device.play(urls, new Runnable() {
             @Override
             public void run() {
@@ -1161,7 +1166,8 @@ public final class Assistant implements HaClient.Listener {
     private void closeLater() {
         final int mine = ++closing;
         // Roughly the time it takes to read, when nobody reads it aloud.
-        int ms = LINGER_MS + Math.min(20000, answer.length() * 40);
+        boolean nothing = answer.isEmpty() && tiles.isEmpty() && problem == Problem.NONE;
+        int ms = nothing ? 2000 : LINGER_MS + Math.min(20000, answer.length() * 40);
         loop.postDelayed(new Runnable() {
             @Override
             public void run() {
